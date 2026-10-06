@@ -21,46 +21,33 @@
                           It supports both global redirects and cohort-based redirects,
                           giving you fine-grained control over post-login navigation
  *
- * @package   local_redirectafterlogin
- * @copyright 2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @copyright 2025 Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @author    Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package     local_redirectafterlogin
+ * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
+ * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin;
 
-class observer
-{
-
-
-    public static function user_loggedin(\core\event\user_loggedin $event)
-    {
-        global $SESSION, $DB;
+class observer {
+    public static function user_loggedin(\core\event\user_loggedin $event) {
+        global $CFG, $SESSION;
 
         $enabled = get_config('local_redirectafterlogin', 'enableplugin');
         if (!$enabled) {
             return;
         }
 
-        $redirecturl    = get_config('local_redirectafterlogin', 'redirecturl');
-        $includeadmin   = get_config('local_redirectafterlogin', 'includeadmin');
-        $includemanager = get_config('local_redirectafterlogin', 'includemanager');
+        $user = $event->get_record_snapshot('user', $event->objectid);
 
-        $user    = $event->get_record_snapshot('user', $event->objectid);
-        $isadmin = is_siteadmin($user);
+        // Cohort membership may have changed since this user was last seen.
+        rules::purge_user($user->id);
 
-        $syscontext     = \context_system::instance();
-        $hasmanagerrole = user_has_role_assignment($user->id, 1, $syscontext->id);
-        // 1 = manager role id.
-        // Skip redirect if user is admin AND exclude admin.
-        if ($isadmin && !$includeadmin) {
-            return;
-        }
-
-        // Skip redirect if user is manager AND exclude manager.
-        if ($hasmanagerrole && !$includemanager) {
-            return;
+        // The after_config callback did not run for this user, because the request started while
+        // they were still logged out. Apply the override now so that core_login_get_return_url()
+        // already resolves "home" to the cohort's custom page.
+        if ($homeurl = rules::get_home_url($user)) {
+            $CFG->defaulthomepage = $homeurl;
         }
 
         $myurl = (new \moodle_url('/my/'))->out(false);
@@ -70,37 +57,21 @@ class observer
             return;
         }
 
-        // Only reach here if user is included for redirection.
-        // Load cohort mappings.
-        $cohortmappings = json_decode(get_config('local_redirectafterlogin', 'cohortmappings'), true);
-        if (!is_array($cohortmappings)) {
-            $cohortmappings = [];
+        // A null login URL leaves $SESSION->wantsurl alone, which sends the user to their home
+        // page, custom or otherwise.
+        if ($loginurl = rules::get_login_url($user)) {
+            $SESSION->wantsurl = (new \moodle_url($loginurl))->out(false);
         }
+    }
 
-        // Get user’s cohort IDs.
-        $usercohortids = $DB->get_fieldset_sql(
-            '
-            SELECT cm.cohortid
-              FROM {cohort_members} cm
-             WHERE cm.userid = ?',
-            [$user->id]
-        );
-
-        // Check for matching cohort mapping.
-        foreach ($usercohortids as $cohortid) {
-            if (isset($cohortmappings[$cohortid])) {
-                $SESSION->wantsurl = (new \moodle_url($cohortmappings[$cohortid]))->out(false);
-                return;
-                // Stop → cohort redirect takes priority.
-            }
+    /**
+     * Drop the cached rule for a user whose cohort membership just changed.
+     *
+     * @param \core\event\base $event
+     */
+    public static function cohort_member_changed(\core\event\base $event) {
+        if ($event->relateduserid) {
+            rules::purge_user((int) $event->relateduserid);
         }
-
-        // No cohort redirect → fallback to global.
-        if (!empty($redirecturl)) {
-            $SESSION->wantsurl = ( new \moodle_url($redirecturl))->out(false);
-        }
-
-    }//end user_loggedin()
-
-
-}//end class
+    }
+}

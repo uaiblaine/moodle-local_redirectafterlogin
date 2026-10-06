@@ -21,11 +21,10 @@
                           It supports both global redirects and cohort-based redirects,
                           giving you fine-grained control over post-login navigation
  *
- * @package   local_redirectafterlogin
- * @copyright 2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @copyright 2025 Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @author    Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package     local_redirectafterlogin
+ * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
+ * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin\privacy;
@@ -33,9 +32,7 @@ namespace local_redirectafterlogin\privacy;
 /**
  * Privacy Subsystem implementing null_provider.
  */
-class provider implements \core_privacy\local\metadata\null_provider
-{
-
+class provider implements \core_privacy\local\metadata\null_provider {
 
     /**
      * Get the language string identifier with the component's language
@@ -43,11 +40,7 @@ class provider implements \core_privacy\local\metadata\null_provider
      *
      * @return string
      */
-    public static function get_reason(): string
-    {
+    public static function get_reason(): string {
         return 'privacy:metadata';
-
-    }//end get_reason()
-
-
-}//end class
+    }
+}

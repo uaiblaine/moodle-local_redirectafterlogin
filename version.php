@@ -21,20 +21,15 @@
                           It supports both global redirects and cohort-based redirects,
                           giving you fine-grained control over post-login navigation
  *
- * @package   local_redirectafterlogin
- * @copyright 2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @copyright 2025 Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @author    Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @license   https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package     local_redirectafterlogin
+ * @copyright   2025 Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
+ * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_redirectafterlogin';
-$plugin->version   = 2026041300;
-$plugin->requires  = 2022112800;
-// Moodle 4.1 minimum.
-$plugin->supported = [
-    401,
-    502,
-];
-$plugin->release = '1.1.3';
+$plugin->version   = 2026100600;
+$plugin->requires  = 2022112800; // Moodle 4.1 minimum.
+$plugin->release   = '1.2.0';
+$plugin->supported = [401, 503];

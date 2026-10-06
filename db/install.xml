@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<XMLDB PATH="local/redirectafterlogin/db" VERSION="20260910" COMMENT="XMLDB file for local_redirectafterlogin">
+  <TABLES>
+    <TABLE NAME="local_redirectafterlogin_course" COMMENT="Stores per-course section redirect settings">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The parent course ID"/>
+        <FIELD NAME="enabled" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="Whether section redirect is enabled for this course"/>
+        <FIELD NAME="sectionnum" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" COMMENT="The section number to redirect to"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="courseid_unique" UNIQUE="true" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_redirectafterlogin_map" COMMENT="Per-subcourse section redirect mappings">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The parent course ID"/>
+        <FIELD NAME="subcourseid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The linked child course ID"/>
+        <FIELD NAME="sectionnum" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" COMMENT="Section number to redirect to in the child course"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="courseid_subcourseid_unique" UNIQUE="true" FIELDS="courseid,subcourseid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_redirectafterlogin_coh" COMMENT="Per-cohort login redirect and permanent homepage rules">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="cohortid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The cohort the rule applies to"/>
+        <FIELD NAME="loginurl" TYPE="char" LENGTH="1333" NOTNULL="false" COMMENT="Where to send the user once, straight after login"/>
+        <FIELD NAME="homeurl" TYPE="char" LENGTH="1333" NOTNULL="false" COMMENT="Local path used as the permanent home page for this cohort"/>
+        <FIELD NAME="sortorder" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Priority when a user belongs to several mapped cohorts, lowest wins"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="cohortid_unique" UNIQUE="true" FIELDS="cohortid"/>
+        <INDEX NAME="sortorder" UNIQUE="false" FIELDS="sortorder"/>
+      </INDEXES>
+    </TABLE>
+  </TABLES>
+</XMLDB>
