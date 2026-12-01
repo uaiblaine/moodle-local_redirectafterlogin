@@ -1,2 +1,2 @@
-# Skip the PARAM_LOCALURL test.
-s{return clean_param\(\$CFG->wwwroot \. \$url, PARAM_LOCALURL\) === '' \? null : \$url;}{return \$url;}s;
+# Skip core's PARAM_LOCALURL test.
+s~return \$cleaned === \$CFG->wwwroot \. \$url \? \$url : null;~return \$url;~s;

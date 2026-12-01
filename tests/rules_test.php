@@ -177,6 +177,8 @@ final class rules_test extends \advanced_testcase {
     public function test_get_for_user_priority_per_field(): void {
         global $DB;
         $this->resetAfterTest();
+        // Reordering needs the right to edit both rules: an administrator here.
+        $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
         $this->cohort_with_rule($user, '/a-login', null);
         $b = $this->cohort_with_rule($user, '/b-login', '/b-home');
@@ -399,5 +401,66 @@ final class rules_test extends \advanced_testcase {
 
         set_config('enablemycourses', 0);
         $this->assertNull(rules::get_home_url((int) $user->id));
+    }
+
+    /**
+     * course/view.php by shortname or idnumber, and scripts with slash arguments, loop as well.
+     *
+     * @return void
+     */
+    public function test_redirects_home_other_spellings(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $DB->set_field('course', 'idnumber', 'sitehome', ['id' => SITEID]);
+        $site = get_site();
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'C1', 'idnumber' => 'c1']);
+
+        $this->assertTrue(rules::redirects_home('/course/view.php?name=' . rawurlencode($site->shortname)));
+        $this->assertTrue(rules::redirects_home('/course/view.php?idnumber=sitehome'));
+        $this->assertFalse(rules::redirects_home('/course/view.php?name=C1'));
+        $this->assertFalse(rules::redirects_home('/course/view.php?idnumber=c1'));
+        $this->assertTrue(rules::redirects_home('/course/view.php/x?id=' . SITEID));
+        $this->assertFalse(rules::redirects_home('/course/view.php/x?id=' . $course->id));
+
+        set_config('enablemycourses', 0);
+        $this->assertTrue(rules::redirects_home('/my/courses.php/x'));
+        set_config('enablemycourses', 1);
+        $this->assertFalse(rules::redirects_home('/my/courses.php/x'));
+    }
+
+    /**
+     * A URL that core's cleaning changes (invalid UTF-8) is refused, not returned as it came.
+     *
+     * @return void
+     */
+    public function test_normalise_local_url_refuses_what_core_changes(): void {
+        $this->assertNull(rules::normalise_local_url("/course/view.php?id=2\xff"));
+        $this->assertSame('/course/view.php?id=2', rules::normalise_local_url('/course/view.php?id=2'));
+    }
+
+    /**
+     * The guest gets no login destination, whatever the site setting says.
+     *
+     * @return void
+     */
+    public function test_guest_gets_no_login_url(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        set_config('redirecturl', '/user/preferences.php', 'local_redirectafterlogin');
+        $this->assertNull(rules::get_login_url((int) $CFG->siteguest));
+        $user = $this->getDataGenerator()->create_user();
+        $this->assertSame('/user/preferences.php', rules::get_login_url((int) $user->id));
+    }
+
+    /**
+     * course/view.php skips a name of "0" and strips tags from it; the loop check does the same.
+     *
+     * @return void
+     */
+    public function test_redirects_home_mirrors_course_view_cleaning(): void {
+        $site = get_site();
+        $this->assertTrue(rules::redirects_home('/course/view.php?name=0&id=' . SITEID));
+        $this->assertTrue(rules::redirects_home('/course/view.php?name=' . rawurlencode('<b>' . $site->shortname . '</b>')));
+        $this->assertFalse(rules::redirects_home('/course/view.php?name[]=x&id=2'));
     }
 }

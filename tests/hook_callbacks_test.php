@@ -162,4 +162,20 @@ final class hook_callbacks_test extends \advanced_testcase {
         hook_callbacks::apply_home_page('/index.php');
         $this->assertSame('/course/index.php', $CFG->defaulthomepage);
     }
+
+    /**
+     * The escape parameter is read on the front page only.
+     */
+    public function test_escape_parameter_only_on_the_front_page(): void {
+        global $CFG;
+
+        $this->login_member();
+        $_GET[rules::ESCAPEPARAM] = '1';
+        hook_callbacks::apply_home_page('/my/index.php');
+        $this->assertSame('/course/index.php', $CFG->defaulthomepage);
+
+        $CFG->defaulthomepage = self::SITEHOME;
+        hook_callbacks::apply_home_page('/index.php');
+        $this->assertSame(self::SITEHOME, $CFG->defaulthomepage);
+    }
 }

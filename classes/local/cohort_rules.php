@@ -39,6 +39,53 @@ use local_redirectafterlogin\rules;
  */
 final class cohort_rules {
     /**
+     * The cohorts the current user may see, named for display.
+     *
+     * cohort_get_all_cohorts() leaves out category cohorts the user cannot see but assumes its
+     * caller checked the system context (cohort/lib.php cohort_get_invisible_contexts()), so
+     * system cohorts are kept only for holders of moodle/cohort:view or moodle/cohort:manage there.
+     *
+     * @return array Formatted cohort names keyed by cohort id.
+     */
+    public static function visible_cohorts(): array {
+        global $CFG;
+        require_once($CFG->dirroot . '/cohort/lib.php');
+
+        $system = \context_system::instance();
+        $systemcohorts = has_any_capability(['moodle/cohort:view', 'moodle/cohort:manage'], $system);
+        $names = [];
+        foreach (cohort_get_all_cohorts(0, 0)['cohorts'] as $cohort) {
+            if ($cohort->contextid == $system->id && !$systemcohorts) {
+                continue;
+            }
+            $context = \context::instance_by_id($cohort->contextid, IGNORE_MISSING) ?: $system;
+            $names[$cohort->id] = format_string($cohort->name, true, ['context' => $context]);
+        }
+        return $names;
+    }
+
+    /**
+     * Whether the current user may change or delete a rule.
+     *
+     * A rule of a cohort the user can see, or of a cohort that no longer exists for a user who
+     * may see every system cohort; never a rule of a cohort hidden from the user.
+     *
+     * @param \stdClass $rule
+     * @param array|null $visible The result of {@see self::visible_cohorts()}, when already at hand.
+     * @return bool
+     */
+    public static function can_edit(\stdClass $rule, ?array $visible = null): bool {
+        global $DB;
+
+        $visible ??= self::visible_cohorts();
+        if (isset($visible[$rule->cohortid])) {
+            return true;
+        }
+        return !$DB->record_exists('cohort', ['id' => $rule->cohortid])
+            && has_any_capability(['moodle/cohort:view', 'moodle/cohort:manage'], \context_system::instance());
+    }
+
+    /**
      * Add a rule for a cohort that has none, at the lowest priority.
      *
      * @param int $cohortid
@@ -51,7 +98,7 @@ final class cohort_rules {
         global $DB;
 
         $loginurl = self::clean_url($loginurl);
-        $homeurl = self::clean_url($homeurl);
+        $homeurl = self::clean_home_url($homeurl);
         if (
             ($loginurl === null && $homeurl === null)
             || !$DB->record_exists('cohort', ['id' => $cohortid])
@@ -88,7 +135,7 @@ final class cohort_rules {
 
         $rule = $DB->get_record(rules::TABLE, ['id' => $ruleid], '*', MUST_EXIST);
         $loginurl = self::clean_url($loginurl);
-        $homeurl = self::clean_url($homeurl);
+        $homeurl = self::clean_home_url($homeurl);
         if ($rule->loginurl === $loginurl && $rule->homeurl === $homeurl) {
             return;
         }
@@ -98,7 +145,7 @@ final class cohort_rules {
     }
 
     /**
-     * Swap a rule with its neighbour in the priority order.
+     * Swap a rule with its neighbour in the priority order, when the user may change both.
      *
      * @param int $ruleid
      * @param int $direction -1 to move up (higher priority), 1 to move down.
@@ -111,13 +158,25 @@ final class cohort_rules {
                 continue;
             }
             $other = $position + ($direction < 0 ? -1 : 1);
-            if (isset($ordered[$other])) {
+            if (isset($ordered[$other]) && self::can_edit($ordered[$other])) {
+                $before = self::order($ordered);
                 [$ordered[$position], $ordered[$other]] = [$ordered[$other], $ordered[$position]];
                 self::resequence($ordered);
+                add_to_config_log('cohortrule_order', $before, self::order($ordered), 'local_redirectafterlogin');
                 rules::purge_all();
             }
             return;
         }
+    }
+
+    /**
+     * The priority order as one line for the config log.
+     *
+     * @param array $ordered Rule records in priority order.
+     * @return string Cohort ids, highest priority first.
+     */
+    private static function order(array $ordered): string {
+        return implode(', ', array_map(fn($rule) => (int) $rule->cohortid, $ordered));
     }
 
     /**
@@ -190,6 +249,18 @@ final class cohort_rules {
      */
     private static function clean_url(?string $url): ?string {
         return rules::normalise_local_url($url);
+    }
+
+    /**
+     * The stored form of a typed home page: as {@see self::clean_url()}, and null for a page that
+     * would send the user back to the home page.
+     *
+     * @param string|null $url
+     * @return string|null
+     */
+    private static function clean_home_url(?string $url): ?string {
+        $url = self::clean_url($url);
+        return ($url === null || rules::redirects_home($url)) ? null : $url;
     }
 
     /**

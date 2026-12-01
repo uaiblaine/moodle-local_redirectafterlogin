@@ -202,6 +202,8 @@ final class cohort_rules_test extends \advanced_testcase {
      */
     public function test_move_at_the_ends_is_a_no_op(): void {
         $this->resetAfterTest();
+        // Reordering needs the right to edit both rules: an administrator here.
+        $this->setAdminUser();
         $cohorts = [];
         $ids = [];
         for ($i = 0; $i < 3; $i++) {
@@ -218,5 +220,80 @@ final class cohort_rules_test extends \advanced_testcase {
         $this->assertSame([$cohorts[1] => 0, $cohorts[0] => 1, $cohorts[2] => 2], $this->order());
         cohort_rules::move($ids[2], -1);
         $this->assertSame([$cohorts[1] => 0, $cohorts[2] => 1, $cohorts[0] => 2], $this->order());
+    }
+
+    /**
+     * The write layer drops a home page that loops, whoever calls it.
+     *
+     * @return void
+     */
+    public function test_add_drops_a_looping_home_page(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $cohort = $this->getDataGenerator()->create_cohort();
+        $id = cohort_rules::add((int) $cohort->id, '/my/', '/course/view.php?id=' . SITEID);
+        $this->assertNull($DB->get_field(rules::TABLE, 'homeurl', ['id' => $id]));
+        cohort_rules::update((int) $id, '/my/', '/course/index.php');
+        $this->assertSame('/course/index.php', $DB->get_field(rules::TABLE, 'homeurl', ['id' => $id]));
+    }
+
+    /**
+     * Reordering is written to the config log.
+     *
+     * @return void
+     */
+    public function test_move_is_logged(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $a = $this->getDataGenerator()->create_cohort();
+        $b = $this->getDataGenerator()->create_cohort();
+        cohort_rules::add((int) $a->id, '/my/', null);
+        $ruleb = cohort_rules::add((int) $b->id, '/my/', null);
+
+        cohort_rules::move((int) $ruleb, -1);
+        $log = $DB->get_record('config_log', ['name' => 'cohortrule_order', 'plugin' => 'local_redirectafterlogin']);
+        $this->assertSame($a->id . ', ' . $b->id, $log->oldvalue);
+        $this->assertSame($b->id . ', ' . $a->id, $log->value);
+    }
+
+    /**
+     * System cohorts are listed only to holders of moodle/cohort:view or :manage at system level,
+     * and a rule of a cohort hidden from the user can be neither edited nor swapped with.
+     *
+     * @return void
+     */
+    public function test_hidden_cohorts_are_neither_listed_nor_editable(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $categorycontext = \context_coursecat::instance($generator->create_category()->id);
+        $visible = $generator->create_cohort(['contextid' => $categorycontext->id]);
+        $system = $generator->create_cohort();
+        $rulesys = cohort_rules::add((int) $system->id, '/my/', null);
+        $rulevis = cohort_rules::add((int) $visible->id, '/my/', null);
+
+        $user = $generator->create_user();
+        $roleid = $generator->create_role();
+        assign_capability('local/redirectafterlogin:manage', CAP_ALLOW, $roleid, \context_system::instance());
+        assign_capability('moodle/cohort:view', CAP_ALLOW, $roleid, $categorycontext);
+        role_assign($roleid, $user->id, \context_system::instance());
+        $this->setUser($user);
+
+        $names = cohort_rules::visible_cohorts();
+        $this->assertArrayHasKey($visible->id, $names);
+        $this->assertArrayNotHasKey($system->id, $names);
+        $this->assertFalse(cohort_rules::can_edit($DB->get_record(rules::TABLE, ['id' => $rulesys])));
+        $this->assertTrue(cohort_rules::can_edit($DB->get_record(rules::TABLE, ['id' => $rulevis])));
+
+        // Moving the visible rule up would swap it with the hidden one: refused.
+        cohort_rules::move((int) $rulevis, -1);
+        $this->assertSame(0, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulesys]));
+
+        // Control: with moodle/cohort:view at system level both are editable and the move happens.
+        assign_capability('moodle/cohort:view', CAP_ALLOW, $roleid, \context_system::instance());
+        $this->assertArrayHasKey($system->id, cohort_rules::visible_cohorts());
+        cohort_rules::move((int) $rulevis, -1);
+        $this->assertSame(1, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulesys]));
     }
 }

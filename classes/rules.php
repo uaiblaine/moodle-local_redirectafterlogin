@@ -184,7 +184,7 @@ final class rules {
      * @return string|null Root-relative path.
      */
     public static function get_login_url(int $userid): ?string {
-        if (self::is_excluded($userid)) {
+        if ($userid <= 0 || isguestuser($userid) || self::is_excluded($userid)) {
             return null;
         }
         $rule = self::get_for_user($userid);
@@ -232,7 +232,9 @@ final class rules {
         if (\core_text::strlen($url) > self::URLMAXLENGTH || preg_match('~(^|/)\.{1,2}(/|\?|#|$)~', rawurldecode($url))) {
             return null;
         }
-        return clean_param($CFG->wwwroot . $url, PARAM_LOCALURL) === '' ? null : $url;
+        // Return what core cleaned, not what came in: PARAM_LOCALURL also drops invalid UTF-8.
+        $cleaned = clean_param($CFG->wwwroot . $url, PARAM_LOCALURL);
+        return $cleaned === $CFG->wwwroot . $url ? $url : null;
     }
 
     /**
@@ -291,17 +293,42 @@ final class rules {
         if (self::points_at_site_root($url)) {
             return true;
         }
-        $path = strtolower(rawurldecode((string) parse_url($url, PHP_URL_PATH)));
+        // Slash arguments after the script ("/my/courses.php/x") reach the same script.
+        $path = preg_replace('~/+~', '/', strtolower(rawurldecode((string) parse_url($url, PHP_URL_PATH))));
+        $script = preg_match('~^(.*?\.php)(/.*)?$~', $path, $matches) ? $matches[1] : rtrim($path, '/');
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-        $id = (int) ($query['id'] ?? 0);
 
-        return match ($path) {
-            '/my', '/my/', '/my/index.php' => isset($CFG->enabledashboard) && empty($CFG->enabledashboard),
+        return match ($script) {
+            '/my', '/my/index.php' => isset($CFG->enabledashboard) && empty($CFG->enabledashboard),
             '/my/courses.php' => isset($CFG->enablemycourses) && empty($CFG->enablemycourses),
-            '/course/view.php' => $id == SITEID,
-            '/course/section.php' => $id > 0 && $DB->get_field('course_sections', 'course', ['id' => $id]) == SITEID,
+            '/course/view.php' => self::view_course_id($query) == SITEID,
+            '/course/section.php' => !empty($query['id'])
+                && $DB->get_field('course_sections', 'course', ['id' => (int) $query['id']]) == SITEID,
             default => false,
         };
+    }
+
+    /**
+     * The course course/view.php opens for these parameters: by shortname ("name"), then by
+     * idnumber, then by id, as course/view.php resolves them.
+     *
+     * @param array $query The URL's query parameters.
+     * @return int The course id, or 0 when none matches.
+     */
+    private static function view_course_id(array $query): int {
+        global $DB;
+
+        // The same cleaning and emptiness tests as course/view.php: "0" counts as empty there.
+        $param = fn(string $key, string $type) => is_string($query[$key] ?? null) ? clean_param($query[$key], $type) : '';
+        $name = $param('name', PARAM_TEXT);
+        $idnumber = $param('idnumber', PARAM_RAW);
+        if (!empty($name)) {
+            return (int) $DB->get_field('course', 'id', ['shortname' => $name], IGNORE_MULTIPLE);
+        }
+        if (!empty($idnumber)) {
+            return (int) $DB->get_field('course', 'id', ['idnumber' => $idnumber], IGNORE_MULTIPLE);
+        }
+        return (int) $param('id', PARAM_INT);
     }
 
     /**

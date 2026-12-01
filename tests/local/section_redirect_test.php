@@ -287,4 +287,162 @@ final class section_redirect_test extends \advanced_testcase {
         $this->assertSame(3, (int) $DB->get_field(section_redirect::MAPTABLE, 'sectionnum', ['subcourseid' => $linked->id]));
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE, ['subcourseid' => $unlinked->id]));
     }
+
+    /**
+     * A teacher of the parent only may not turn on a mapping written for a course they cannot
+     * edit; a teacher of both may.
+     *
+     * @return void
+     */
+    public function test_switch_needs_the_right_on_every_mapped_course(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$parent, $linked] = $this->linked_pair();
+        $DB->set_field(section_redirect::COURSETABLE, 'enabled', 0, ['courseid' => $parent->id]);
+        $generator = $this->getDataGenerator();
+        $teacher = $generator->create_and_enrol($parent, 'editingteacher');
+        $this->setUser($teacher);
+
+        $this->assertFalse(section_redirect::can_switch((int) $parent->id));
+        section_redirect::save((int) $parent->id, true, []);
+        $this->assertSame(0, (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parent->id]));
+
+        // Control: with the right on the linked course the switch follows the post.
+        $generator->enrol_user($teacher->id, $linked->id, 'editingteacher');
+        $this->assertTrue(section_redirect::can_switch((int) $parent->id));
+        section_redirect::save((int) $parent->id, true, []);
+        $this->assertSame(1, (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parent->id]));
+    }
+
+    /**
+     * save() refuses a user who may not edit the parent, whoever called it.
+     *
+     * @return void
+     */
+    public function test_save_refuses_without_the_right_on_the_parent(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$parent, $linked] = $this->linked_pair();
+        $DB->delete_records(section_redirect::COURSETABLE);
+        $student = $this->getDataGenerator()->create_and_enrol($parent, 'student');
+        $this->setUser($student);
+
+        try {
+            section_redirect::save((int) $parent->id, true, [$linked->id => 3]);
+            $this->fail('A student saved the settings of the parent course.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame(0, $DB->count_records(section_redirect::COURSETABLE));
+            $this->assertSame(2, (int) $DB->get_field(section_redirect::MAPTABLE, 'sectionnum', ['subcourseid' => $linked->id]));
+        }
+    }
+
+    /**
+     * Deleting the subcourse activity deletes the mapping it backed, so a new activity linking
+     * the same course does not revive it; a second activity linking it keeps the mapping.
+     *
+     * @return void
+     */
+    public function test_deleted_activity_removes_its_mapping(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$parent, $linked, $instance] = $this->linked_pair();
+        $second = $this->getDataGenerator()->create_module('subcourse', ['course' => $parent->id, 'refcourse' => $linked->id]);
+
+        \core_courseformat\formatactions::cm($parent->id)->delete($instance->cmid);
+        $this->assertSame(1, $DB->count_records(section_redirect::MAPTABLE));
+
+        \core_courseformat\formatactions::cm($parent->id)->delete($second->cmid);
+        $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
+    }
+
+    /**
+     * An activity in the recycle bin (deletion in progress) links nothing.
+     *
+     * @return void
+     */
+    public function test_activity_being_deleted_gives_no_target(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [, $linked, $instance] = $this->linked_pair();
+        $student = $this->getDataGenerator()->create_and_enrol($linked, 'student');
+        $this->setUser($student);
+        $this->assertNotNull(section_redirect::target((int) $linked->id));
+
+        $DB->set_field('course_modules', 'deletioninprogress', 1, ['id' => $instance->cmid]);
+        $this->assertNull(section_redirect::target((int) $linked->id));
+    }
+
+    /**
+     * Hidden sections are offered only to people who may see hidden sections.
+     *
+     * @return void
+     */
+    public function test_section_options_hide_hidden_sections(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course(['numsections' => 3]);
+        $DB->set_field('course_sections', 'visible', 0, ['course' => $course->id, 'section' => 2]);
+        rebuild_course_cache($course->id, true);
+        $user = $generator->create_and_enrol($course, 'editingteacher');
+        $this->setUser($user);
+        $this->assertArrayHasKey(2, section_redirect::section_options((int) $course->id));
+
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/course:viewhiddensections', CAP_PROHIBIT, $roleid, \context_course::instance($course->id));
+        get_fast_modinfo($course->id, 0, true);
+        $options = section_redirect::section_options((int) $course->id);
+        $this->assertArrayNotHasKey(2, $options);
+        $this->assertArrayHasKey(1, $options);
+    }
+
+    /**
+     * save() writes the change to the config log.
+     *
+     * @return void
+     */
+    public function test_save_is_logged(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$parent, $linked] = $this->linked_pair();
+
+        section_redirect::save((int) $parent->id, true, [$linked->id => 3]);
+        $log = $DB->get_record('config_log', ['name' => 'sectionredirect_' . $parent->id, 'plugin' => 'local_redirectafterlogin']);
+        $this->assertSame('enabled=1; ' . $linked->id . ':2', $log->oldvalue);
+        $this->assertSame('enabled=1; ' . $linked->id . ':3', $log->value);
+    }
+
+    /**
+     * Pointing the activity at another course removes the mapping it backed, and a stale mapping
+     * no longer locks a teacher of the parent out of the switch.
+     *
+     * @return void
+     */
+    public function test_repointed_activity_removes_its_mapping(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$parent, $linked, $instance] = $this->linked_pair();
+        $other = $this->getDataGenerator()->create_course();
+
+        // What the activity's settings form does: subcourse_update_instance() writes refcourse,
+        // then core triggers course_module_updated.
+        $DB->set_field('subcourse', 'refcourse', $other->id, ['id' => $instance->id]);
+        $cm = get_coursemodule_from_instance('subcourse', $instance->id, $parent->id, false, MUST_EXIST);
+        \core\event\course_module_updated::create_from_cm($cm)->trigger();
+        $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
+
+        // A stale row written directly, as before the plugin removed them, does not block a
+        // teacher of the parent only: save() removes it before asking can_switch().
+        $DB->insert_record(section_redirect::MAPTABLE, (object) [
+            'courseid' => $parent->id, 'subcourseid' => $linked->id, 'sectionnum' => 2,
+        ]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($parent, 'editingteacher');
+        $this->setUser($teacher);
+        section_redirect::save((int) $parent->id, false, []);
+        $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
+        $this->assertSame(0, (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parent->id]));
+    }
 }

@@ -26,8 +26,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_redirectafterlogin';
-$plugin->version   = 2026120100;
+$plugin->version   = 2026120102;
 $plugin->requires  = 2026100500;
 $plugin->supported = [503, 503];
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.2.0+uai.1';
+$plugin->release   = '1.2.0+uai.2';

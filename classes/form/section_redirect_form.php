@@ -32,7 +32,8 @@ require_once($CFG->libdir . '/formslib.php');
 /**
  * The switch of a parent course and one section choice per course it links.
  *
- * Custom data: 'courseid', and 'linked', a list of objects with 'id', 'name' (formatted),
+ * Custom data: 'courseid', 'canswitch' (whether the user may change the switch), and 'linked', a
+ * list of objects with 'id', 'name' (formatted),
  * 'sections' (section names keyed by number, empty when the user may not map that course) and
  * 'sectionnum' (the stored choice, or null).
  *
@@ -56,6 +57,11 @@ class section_redirect_form extends \moodleform {
 
         $mform->addElement('advcheckbox', 'enabled', get_string('enablesectionredirect', 'local_redirectafterlogin'));
         $mform->addHelpButton('enabled', 'enablesectionredirect', 'local_redirectafterlogin');
+        if (!$this->_customdata['canswitch']) {
+            // The save keeps the stored value whatever is posted (section_redirect::save()); this says why.
+            $mform->freeze('enabled');
+            $mform->addElement('static', 'cannotswitch', '', get_string('cannotswitch', 'local_redirectafterlogin'));
+        }
 
         $mform->addElement('header', 'subcoursesheader', get_string('linkedsubcourses', 'local_redirectafterlogin'));
         $mform->setExpanded('subcoursesheader');

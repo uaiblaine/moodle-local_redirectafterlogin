@@ -1,2 +1,2 @@
 # Ask only the parent course.
-s~foreach \(\[\$parentid, \$linkedid\] as \$courseid\)~foreach ([$parentid] as $courseid)~s;
+s~return self::can_edit_course\(\$parentid\) && self::can_edit_course\(\$linkedid\);~return self::can_edit_course(\$parentid);~s;

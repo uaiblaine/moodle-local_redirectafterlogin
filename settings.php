@@ -50,12 +50,16 @@ if ($hassiteconfig || has_capability($managecap, context_system::instance())) {
             '/my/',
             PARAM_RAW_TRIMMED
         ));
-        $settings->add(new admin_setting_configcheckbox(
-            'local_redirectafterlogin/includeadmin',
-            new lang_string('includeadmin', 'local_redirectafterlogin'),
-            new lang_string('includeadmin_desc', 'local_redirectafterlogin'),
-            0
-        ));
+        // Only an administrator decides whether administrators are redirected: the page is open to
+        // managers, and a setting absent from the page is one they cannot save.
+        if ($hassiteconfig) {
+            $settings->add(new admin_setting_configcheckbox(
+                'local_redirectafterlogin/includeadmin',
+                new lang_string('includeadmin', 'local_redirectafterlogin'),
+                new lang_string('includeadmin_desc', 'local_redirectafterlogin'),
+                0
+            ));
+        }
         $settings->add(new admin_setting_configcheckbox(
             'local_redirectafterlogin/includemanager',
             new lang_string('includemanager', 'local_redirectafterlogin'),

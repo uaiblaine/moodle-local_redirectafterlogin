@@ -58,10 +58,32 @@ final class section_redirect {
     }
 
     /**
+     * SQL condition: a subcourse activity of the parent course links the linked course and is not
+     * being deleted (a course module in the recycle bin keeps its instance row until the
+     * asynchronous deletion ends).
+     *
+     * @param string $parent SQL expression of the parent course id.
+     * @param string $linked SQL expression of the linked course id.
+     * @return array [SQL fragment, named parameters]
+     */
+    private static function live_link_sql(string $parent, string $linked): array {
+        global $DB;
+
+        $sql = "EXISTS (SELECT 1
+                          FROM {subcourse} ls
+                          JOIN {course_modules} lcm ON lcm.instance = ls.id
+                                                   AND lcm.module = :subcoursemodule
+                                                   AND lcm.deletioninprogress = 0
+                         WHERE ls.course = $parent
+                           AND ls.refcourse = $linked)";
+        return [$sql, ['subcoursemodule' => (int) $DB->get_field('modules', 'id', ['name' => 'subcourse'])]];
+    }
+
+    /**
      * The courses a parent course links through its subcourse activities.
      *
      * @param int $courseid The parent course.
-     * @return array Course records (id, fullname) keyed by id, in course id order.
+     * @return array Course records (id, fullname, category, visible) keyed by id, in course id order.
      */
     public static function linked_courses(int $courseid): array {
         global $DB;
@@ -69,12 +91,27 @@ final class section_redirect {
         if (!self::subcourse_installed()) {
             return [];
         }
-        $sql = "SELECT DISTINCT c.id, c.fullname
-                  FROM {subcourse} s
-                  JOIN {course} c ON c.id = s.refcourse
-                 WHERE s.course = :courseid
+        [$live, $params] = self::live_link_sql(':courseid', 'c.id');
+        $sql = "SELECT c.id, c.fullname, c.category, c.visible
+                  FROM {course} c
+                 WHERE c.id <> :siteid
+                   AND $live
               ORDER BY c.id";
-        return $DB->get_records_sql($sql, ['courseid' => $courseid]);
+        return $DB->get_records_sql($sql, $params + ['courseid' => $courseid, 'siteid' => SITEID]);
+    }
+
+    /**
+     * Whether the current user may edit a course and enter it.
+     *
+     * A role outlives a suspended or ended enrolment, so an active way into the course (active
+     * enrolment, or a course:view holder such as a manager) is asked besides the capability.
+     *
+     * @param int $courseid
+     * @return bool
+     */
+    public static function can_edit_course(int $courseid): bool {
+        return has_capability('moodle/course:update', \context_course::instance($courseid))
+            && can_access_course(get_course($courseid), null, '', true);
     }
 
     /**
@@ -88,13 +125,26 @@ final class section_redirect {
      * @return bool
      */
     public static function can_map(int $parentid, int $linkedid): bool {
-        foreach ([$parentid, $linkedid] as $courseid) {
-            // A role outlives a suspended or ended enrolment, so ask for an active way into the
-            // course as well (active enrolment, or a course:view holder such as a manager).
-            if (
-                !has_capability('moodle/course:update', \context_course::instance($courseid))
-                || !can_access_course(get_course($courseid), null, '', true)
-            ) {
+        return self::can_edit_course($parentid) && self::can_edit_course($linkedid);
+    }
+
+    /**
+     * Whether the current user may turn the parent's switch on or off.
+     *
+     * The switch decides whether the stored mappings apply, so it changes what visitors of every
+     * mapped course see: the user must be able to map each of them.
+     *
+     * @param int $parentid
+     * @return bool
+     */
+    public static function can_switch(int $parentid): bool {
+        global $DB;
+
+        if (!self::can_edit_course($parentid)) {
+            return false;
+        }
+        foreach ($DB->get_fieldset_select(self::MAPTABLE, 'subcourseid', 'courseid = ?', [$parentid]) as $linkedid) {
+            if (!self::can_map($parentid, (int) $linkedid)) {
                 return false;
             }
         }
@@ -121,16 +171,14 @@ final class section_redirect {
         }
 
         // The lowest mapping id wins when several parents map the same course.
+        [$live, $params] = self::live_link_sql('m.courseid', 'm.subcourseid');
         $sql = "SELECT m.id, m.sectionnum
                   FROM {" . self::MAPTABLE . "} m
                   JOIN {" . self::COURSETABLE . "} p ON p.courseid = m.courseid AND p.enabled = 1
                  WHERE m.subcourseid = :courseid
-                   AND EXISTS (SELECT 1
-                                 FROM {subcourse} s
-                                WHERE s.course = m.courseid
-                                  AND s.refcourse = m.subcourseid)
+                   AND $live
               ORDER BY m.id ASC";
-        $mappings = $DB->get_records_sql($sql, ['courseid' => $courseid], 0, 1);
+        $mappings = $DB->get_records_sql($sql, $params + ['courseid' => $courseid], 0, 1);
         if (!$mappings) {
             return null;
         }
@@ -150,7 +198,8 @@ final class section_redirect {
     }
 
     /**
-     * The sections a mapping may name in a linked course: every numbered section but section 0.
+     * The sections a mapping may name in a linked course: every numbered section but section 0
+     * that the current user can see, hidden ones included only for viewhiddensections holders.
      *
      * @param int $linkedid
      * @return array Section names keyed by section number.
@@ -158,9 +207,10 @@ final class section_redirect {
     public static function section_options(int $linkedid): array {
         $modinfo = get_fast_modinfo($linkedid);
         $course = $modinfo->get_course();
+        $viewhidden = has_capability('moodle/course:viewhiddensections', \context_course::instance($linkedid));
         $options = [];
         foreach ($modinfo->get_section_info_all() as $section) {
-            if ($section->section > 0 && !$section->component) {
+            if ($section->section > 0 && !$section->component && ($section->uservisible || $viewhidden)) {
                 $options[$section->section] = get_string('sectionoption', 'local_redirectafterlogin', [
                     'name' => get_section_name($course, $section),
                     'number' => $section->section,
@@ -173,23 +223,32 @@ final class section_redirect {
     /**
      * Store a parent course's switch and the sections it maps.
      *
-     * A section number for a course the parent does not link, that the current user may not map,
-     * or that the linked course does not have is ignored, whatever the form showed.
+     * The switch changes only when the user may map every course the parent has a mapping for
+     * ({@see self::can_switch()}); a section number for a course the parent does not link, that
+     * the user may not map, or that the linked course does not offer the user is ignored, whatever
+     * the form showed. The change is written to the config log as "sectionredirect_<parent id>".
      *
      * @param int $parentid
      * @param bool $enabled
      * @param array $sections Section numbers keyed by linked course id.
      * @return void
+     * @throws \required_capability_exception When the user may not edit or enter the parent.
      */
     public static function save(int $parentid, bool $enabled, array $sections): void {
         global $DB;
 
-        $switch = $DB->get_record(self::COURSETABLE, ['courseid' => $parentid]);
-        if ($switch) {
-            $DB->set_field(self::COURSETABLE, 'enabled', (int) $enabled, ['id' => $switch->id]);
-        } else {
-            $DB->insert_record(self::COURSETABLE, (object) ['courseid' => $parentid, 'enabled' => (int) $enabled]);
+        if (!self::can_edit_course($parentid)) {
+            throw new \required_capability_exception(
+                \context_course::instance($parentid),
+                'moodle/course:update',
+                'nopermissions',
+                ''
+            );
         }
+        // A mapping no live activity backs any more is removed first: it applies to nobody, and
+        // left in place it would keep can_switch() refusing.
+        self::forget_unlinked($parentid);
+        $before = self::describe($parentid);
 
         $linked = self::linked_courses($parentid);
         foreach ($sections as $linkedid => $sectionnum) {
@@ -212,6 +271,64 @@ final class section_redirect {
                     'sectionnum' => $sectionnum,
                 ]);
             }
+        }
+
+        // Asked after the mappings are written, so a switch turned on in the same save covers
+        // the courses it maps too.
+        if (self::can_switch($parentid)) {
+            $switch = $DB->get_record(self::COURSETABLE, ['courseid' => $parentid]);
+            if ($switch) {
+                $DB->set_field(self::COURSETABLE, 'enabled', (int) $enabled, ['id' => $switch->id]);
+            } else {
+                $DB->insert_record(self::COURSETABLE, (object) ['courseid' => $parentid, 'enabled' => (int) $enabled]);
+            }
+        }
+
+        $after = self::describe($parentid);
+        if ($after !== $before) {
+            add_to_config_log('sectionredirect_' . $parentid, $before, $after, 'local_redirectafterlogin');
+        }
+    }
+
+    /**
+     * The stored settings of a parent course, as one line for the config log.
+     *
+     * @param int $parentid
+     * @return string "enabled=<0|1>; <linked id>:<section>, ..."
+     */
+    private static function describe(int $parentid): string {
+        global $DB;
+
+        $enabled = (int) $DB->get_field(self::COURSETABLE, 'enabled', ['courseid' => $parentid]);
+        $mappings = [];
+        foreach ($DB->get_records(self::MAPTABLE, ['courseid' => $parentid], 'subcourseid') as $mapping) {
+            $mappings[] = $mapping->subcourseid . ':' . $mapping->sectionnum;
+        }
+        return 'enabled=' . $enabled . '; ' . implode(', ', $mappings);
+    }
+
+    /**
+     * Remove the mappings of a parent course that no live subcourse activity backs any more.
+     *
+     * Without this, a mapping left by a deleted activity would apply again the day somebody adds
+     * a new activity linking the same course, under a switch its author may not control.
+     *
+     * @param int $parentid
+     * @return void
+     */
+    public static function forget_unlinked(int $parentid): void {
+        global $DB;
+
+        if (!self::subcourse_installed()) {
+            return;
+        }
+        [$live, $params] = self::live_link_sql('m.courseid', 'm.subcourseid');
+        $stale = $DB->get_fieldset_sql(
+            "SELECT m.id FROM {" . self::MAPTABLE . "} m WHERE m.courseid = :parentid AND NOT $live",
+            $params + ['parentid' => $parentid]
+        );
+        if ($stale) {
+            $DB->delete_records_list(self::MAPTABLE, 'id', $stale);
         }
     }
 

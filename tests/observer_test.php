@@ -240,4 +240,24 @@ final class observer_test extends \advanced_testcase {
         $this->assertFalse($DB->record_exists('local_redirectafterlogin_map', ['subcourseid' => $linked->id]));
         $this->assertSame(1, $DB->count_records('local_redirectafterlogin_map', ['courseid' => $other->id]));
     }
+
+    /**
+     * A guest login keeps the guest's wantsurl, whatever the site setting says.
+     *
+     * @return void
+     */
+    public function test_guest_login_is_left_alone(): void {
+        global $SESSION;
+        $this->resetAfterTest();
+        set_config('enableplugin', 1, 'local_redirectafterlogin');
+        set_config('redirecturl', '/user/preferences.php', 'local_redirectafterlogin');
+
+        $SESSION->wantsurl = null;
+        $this->login(guest_user());
+        $this->assertEmpty($SESSION->wantsurl);
+
+        $SESSION->wantsurl = null;
+        $this->login($this->getDataGenerator()->create_user());
+        $this->assertSame((new \moodle_url('/user/preferences.php'))->out(false), $SESSION->wantsurl);
+    }
 }

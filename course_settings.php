@@ -29,6 +29,13 @@ use local_redirectafterlogin\local\section_redirect;
 require_once(__DIR__ . '/../../config.php');
 
 $courseid = required_param('id', PARAM_INT);
+
+// Log in before the course is looked up, so the answer to an anonymous visitor does not tell
+// which course ids exist.
+require_login(null, false);
+if (!section_redirect::subcourse_installed()) {
+    throw new moodle_exception('subcoursemissing', 'local_redirectafterlogin');
+}
 $course = get_course($courseid);
 if ($course->id == SITEID) {
     throw new moodle_exception('invalidcourseid');
@@ -48,21 +55,27 @@ $PAGE->set_heading(format_string($course->fullname, true, ['context' => $context
 $switch = $DB->get_record(section_redirect::COURSETABLE, ['courseid' => $course->id]);
 $mappings = $DB->get_records_menu(section_redirect::MAPTABLE, ['courseid' => $course->id], '', 'subcourseid, sectionnum');
 
-// Section names of a linked course are offered only to people who may map it: the names of
-// hidden sections are not the parent's teachers' to read.
+// Section names of a linked course are offered only to people who may map it, and its name only
+// to people who may see the course in a listing.
 $linked = [];
 foreach (section_redirect::linked_courses($course->id) as $linkedcourse) {
     $linkedcontext = context_course::instance($linkedcourse->id);
     $linked[] = (object) [
         'id' => (int) $linkedcourse->id,
-        'name' => format_string($linkedcourse->fullname, true, ['context' => $linkedcontext]),
+        'name' => core_course_category::can_view_course_info($linkedcourse)
+            ? format_string($linkedcourse->fullname, true, ['context' => $linkedcontext])
+            : get_string('hiddencourse', 'local_redirectafterlogin', (int) $linkedcourse->id),
         'sections' => section_redirect::can_map($course->id, $linkedcourse->id)
             ? section_redirect::section_options($linkedcourse->id) : [],
         'sectionnum' => $mappings[$linkedcourse->id] ?? null,
     ];
 }
 
-$mform = new section_redirect_form($pageurl, ['courseid' => $course->id, 'linked' => $linked]);
+$mform = new section_redirect_form($pageurl, [
+    'courseid' => $course->id,
+    'linked' => $linked,
+    'canswitch' => section_redirect::can_switch($course->id),
+]);
 $mform->set_data(['enabled' => $switch ? (int) $switch->enabled : 0]);
 
 if ($mform->is_cancelled()) {
