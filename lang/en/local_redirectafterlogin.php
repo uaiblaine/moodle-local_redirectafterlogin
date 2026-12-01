@@ -63,7 +63,7 @@ $string['homeurl_help'] = 'A page of this site that replaces the site home page 
 
 **Example:** /course/view.php?id=12
 
-Adding ?nohomeredirect=1 to any address of the site suspends this home page for the rest of the session; ?nohomeredirect=0 restores it.';
+Opening the site front page with ?nohomeredirect=1 (for example /?nohomeredirect=1) suspends this home page for the rest of the session; /?nohomeredirect=0 restores it. The parameter is read on the front page only.';
 $string['homeurlloop'] = 'The home page cannot be the site front page, or a page that sends people back to it (the site course, or the Dashboard or "My courses" while it is disabled): it would redirect to itself.';
 $string['includeadmin'] = 'Redirect administrators';
 $string['includeadmin_desc'] = 'When off, site administrators are never redirected: they keep the page they asked for, the site home page and the course pages.';

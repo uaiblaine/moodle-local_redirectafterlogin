@@ -62,7 +62,9 @@ foreach (section_redirect::linked_courses($course->id) as $linkedcourse) {
     $linkedcontext = context_course::instance($linkedcourse->id);
     $linked[] = (object) [
         'id' => (int) $linkedcourse->id,
+        // The course-info check ignores a hidden category; core_course_category::get() answers null there.
         'name' => core_course_category::can_view_course_info($linkedcourse)
+                && core_course_category::get($linkedcourse->category, IGNORE_MISSING) !== null
             ? format_string($linkedcourse->fullname, true, ['context' => $linkedcontext])
             : get_string('hiddencourse', 'local_redirectafterlogin', (int) $linkedcourse->id),
         'sections' => section_redirect::can_map($course->id, $linkedcourse->id)

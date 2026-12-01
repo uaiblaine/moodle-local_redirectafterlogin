@@ -69,8 +69,8 @@ if ($action !== '') {
     require_sesskey();
     match ($action) {
         'delete' => cohort_rules::delete((int) $rule->id),
-        'moveup' => cohort_rules::move((int) $rule->id, -1),
-        'movedown' => cohort_rules::move((int) $rule->id, 1),
+        'moveup' => cohort_rules::move((int) $rule->id, -1, $cohorts),
+        'movedown' => cohort_rules::move((int) $rule->id, 1, $cohorts),
         default => throw new moodle_exception('invalidrequest'),
     };
     redirect($pageurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);

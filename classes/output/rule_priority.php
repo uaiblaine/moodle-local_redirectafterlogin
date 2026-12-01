@@ -94,16 +94,20 @@ final class rule_priority implements renderable, templatable {
             } else {
                 $cohort = get_string('hiddencohort', 'local_redirectafterlogin');
             }
-            $rows[] = [
-                'id' => (int) $rule->id,
+            $row = [
                 'cohort' => $cohort,
                 'loginurl' => $editable ? (string) $rule->loginurl : '',
                 'homeurl' => $editable ? (string) $rule->homeurl : '',
                 'editable' => $editable,
                 'canmoveup' => $editable && $this->is_editable($rules[$position - 1] ?? null),
                 'canmovedown' => $editable && $this->is_editable($rules[$position + 1] ?? null),
-                'deleteurl' => (new \moodle_url($this->pageurl, ['action' => 'delete', 'ruleid' => $rule->id]))->out(false),
             ];
+            // A rule the user may not change is exported without the handles that act on it.
+            if ($editable) {
+                $row['id'] = (int) $rule->id;
+                $row['deleteurl'] = (new \moodle_url($this->pageurl, ['action' => 'delete', 'ruleid' => $rule->id]))->out(false);
+            }
+            $rows[] = $row;
         }
         return [
             'actionurl' => $this->pageurl->out(false),
