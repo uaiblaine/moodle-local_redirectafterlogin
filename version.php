@@ -15,21 +15,19 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Version information.
- *
- * Redirect After Login - This Moodle plugin allows administrators to define custom redirection behavior after user login.
-                          It supports both global redirects and cohort-based redirects,
-                          giving you fine-grained control over post-login navigation
+ * Version information for local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   2025 Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_redirectafterlogin';
-$plugin->version   = 2026100600;
-$plugin->requires  = 2022112800; // Moodle 4.1 minimum.
-$plugin->release   = '1.2.0';
-$plugin->supported = [401, 503];
+$plugin->version   = 2026120100;
+$plugin->requires  = 2026100500;
+$plugin->supported = [503, 503];
+$plugin->maturity  = MATURITY_STABLE;
+$plugin->release   = '1.2.0+uai.1';

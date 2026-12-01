@@ -15,49 +15,75 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Strings for component 'local_redirectafterlogin', language 'fr'
+ * French strings of local_redirectafterlogin.
  *
- * @package    local_redirectafterlogin
- * @category   string
- * @copyright  Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package     local_redirectafterlogin
+ * @category    string
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-$string['addmappings'] = 'Ajouter une autre redirection';
-$string['allcohortsassigned'] = 'Toutes les cohortes ont déjà une redirection assignée.';
-$string['backtosettings'] = 'Retour aux paramètres du plugin';
-$string['cohortredirectmappings'] = 'Redirections spécifiques aux cohortes';
-$string['redirectafterlogin:manage'] = 'Configurer les paramètres de redirection après connexion et les correspondances de cohortes';
-$string['cohortredirects'] = 'Redirections spécifiques aux cohortes';
-$string['cohortredirects_desc'] = 'Saisissez une correspondance cohorte => URL par ligne, exemple : 5 => /course/view.php?id=10';
-$string['delete'] = 'Supprimer';
-$string['enableplugin'] = 'Activer la redirection';
-$string['enableplugin_desc'] = 'Si décoché, le plugin n\’effectuera aucune redirection après la connexion.';
-$string['existingmappings'] = 'Redirections de cohortes existantes';
-$string['includeadmin'] = 'Appliquer la redirection aux administrateurs';
-$string['includeadmin_desc'] = 'Si cette option est cochée, la redirection s\'appliquera également aux utilisateurs ayant le rôle d\'administrateur du site.';
-$string['includemanager'] = 'Appliquer la redirection aux gestionnaires';
-$string['includemanager_desc'] = 'Si cette option est cochée, la redirection s\'appliquera également aux utilisateurs ayant le rôle de gestionnaire du site.';
-$string['invalidurl'] = 'Veuillez saisir une URL valide (absolue ou chemin relatif commençant par /).';
-$string['pluginname'] = 'Redirection après connexion';
-$string['privacy:metadata'] = 'Le plugin Redirection après connexion n\'enregistre aucune donnée personnelle';
-$string['redirecturl'] = 'URL de redirection après connexion';
-$string['redirecturl_desc'] = 'Saisissez le chemin de l\'URL (relatif ou absolu) vers lequel les utilisateurs seront redirigés après leur connexion. Exemple : /course/view.php?id=28 ou https://example.com/pageperso';
-$string['coursesectionrules'] = 'Règles de redirection par section';
-$string['enablesectionredirect'] = 'Forcer la redirection vers la section 1 pour les sous-cours';
-$string['enablesectionredirect_desc'] = 'Lorsqu\'elle est activée, les utilisateurs visitant un sous-cours lié (sans section spécifique) seront automatiquement redirigés vers la section 1.';
-$string['linkedsubcourses'] = 'Sous-cours liés';
-$string['nosubcourses'] = 'Aucune activité sous-cours trouvée dans ce cours.';
-$string['sectionnum'] = 'Numéro de section vers laquelle
-  rediriger';
+$string['addmappings'] = 'Ajouter une règle de cohorte';
+$string['allcohortsassigned'] = 'Toutes les cohortes ont déjà une règle.';
 $string['applytoall'] = 'Appliquer à tous';
-$string['applytoall_label'] = 'Appliquer la section à tous les sous-cours';
-$string['loginurl'] = 'URL de redirection après connexion';
-$string['homeurl'] = 'URL de la page d\'accueil permanente';
-$string['invalidhomeurl'] = 'La page d\'accueil doit être une page de ce site, saisie sous forme de chemin commençant par / ou d\'URL complète sur ce site.';
-$string['homeurlloop'] = 'La page d\'accueil ne peut pas être la page d\'accueil du site, car elle se redirigerait vers elle-même.';
+$string['applytoall_label'] = 'Même section pour tous les cours';
+$string['applytoall_label_help'] = 'Enregistre les réglages et envoie les visiteurs de chaque cours lié que vous pouvez modifier vers la section choisie ici.
+
+* Un cours sans section de ce numéro garde son propre choix.
+
+**Exemple :** choisissez « Section 1 » et cliquez sur « Appliquer à tous » pour ouvrir la première section de chaque cours lié.';
+$string['cachedef_cohortrules'] = 'Destination après connexion et page d\'accueil applicables à chaque utilisateur';
+$string['cannotmapcourse'] = 'Seules les personnes qui peuvent modifier ce cours peuvent changer l\'endroit où il s\'ouvre.';
+$string['cohortredirectmappings'] = 'Règles par cohorte';
+$string['coursesectionrules'] = 'Sections des cours liés';
+$string['deleterule_confirm'] = 'Supprimer la règle de la cohorte « {$a} » ? Ses membres suivront le réglage du site dès leur prochaine connexion.';
+$string['enableplugin'] = 'Activer les redirections';
+$string['enableplugin_desc'] = 'Active ou désactive toutes les redirections du plugin : la destination après connexion, les pages d\'accueil des cohortes et les sections des cours liés. Désactivé, les réglages et les règles sont conservés et rien n\'est redirigé.';
+$string['enablesectionredirect'] = 'Ouvrir les cours liés sur une section';
+$string['enablesectionredirect_help'] = 'Envoie les personnes qui ouvrent un cours lié par une activité sous-cours de ce cours vers la section choisie ci-dessous pour ce cours, au lieu de la page du cours.
+
+* Les personnes qui peuvent modifier le cours lié, ainsi que les administrateurs et gestionnaires exemptés par les réglages du site, voient toujours la page du cours.
+* Un lien vers une section précise du cours lié est suivi tel quel.
+
+**Exemple :** un cours parcours lie trois cours ; activez cette option et choisissez « Section 1 » pour chacun, et les apprenants arrivent sur la première leçon.
+
+Rien ne se passe tant que « Activer les redirections » est désactivé dans l\'administration du site.';
+$string['existingmappings'] = 'Règles de cohorte existantes';
+$string['homeurl'] = 'Page d\'accueil';
+$string['homeurl_help'] = 'Une page de ce site qui remplace la page d\'accueil du site pour les membres de la cohorte : le logo, le lien « Accueil » et l\'adresse du site y mènent.
+
+* Le tableau de bord et « Mes cours » restent accessibles.
+* Laissez vide pour garder la page d\'accueil du site.
+* La page d\'accueil du site, et les pages qui y renvoient (le cours du site, le tableau de bord ou « Mes cours » lorsqu\'ils sont désactivés), sont refusées, car elles se redirigeraient vers elles-mêmes.
+
+**Exemple :** /course/view.php?id=12
+
+Ajouter ?nohomeredirect=1 à n\'importe quelle adresse du site suspend cette page d\'accueil pour le reste de la session ; ?nohomeredirect=0 la rétablit.';
+$string['homeurlloop'] = 'La page d\'accueil ne peut pas être la page d\'accueil du site, ni une page qui y renvoie (le cours du site, ou le tableau de bord ou « Mes cours » lorsqu\'ils sont désactivés) : elle se redirigerait vers elle-même.';
+$string['includeadmin'] = 'Rediriger les administrateurs';
+$string['includeadmin_desc'] = 'Désactivé, les administrateurs du site ne sont jamais redirigés : ils gardent la page demandée, la page d\'accueil du site et les pages des cours.';
+$string['includemanager'] = 'Rediriger les gestionnaires';
+$string['includemanager_desc'] = 'Désactivé, les personnes ayant un rôle de l\'archétype gestionnaire attribué au niveau du site ne sont jamais redirigées.';
+$string['invalidurl'] = 'Saisissez une page de ce site, sous forme de chemin commençant par / ou d\'adresse complète sur ce site.';
+$string['linkedsubcourses'] = 'Cours liés';
+$string['loginurl'] = 'Après la connexion';
+$string['loginurl_help'] = 'Une page de ce site où les membres de la cohorte arrivent une fois, juste après leur connexion.
+
+* Laissez vide pour utiliser le réglage « Redirection après connexion » du site.
+* Saisissez / pour envoyer les membres vers leur page d\'accueil.
+* Les personnes envoyées vers la page de connexion depuis une autre page retournent sur cette page.
+
+**Exemple :** /my/courses.php';
+$string['mappinghelp'] = 'Chaque cohorte peut définir la page où ses membres arrivent après la connexion et une page d\'accueil qui remplace pour eux la page d\'accueil du site. Un utilisateur de plusieurs cohortes reçoit chaque valeur de la première règle de la liste de priorité qui la définit.';
 $string['missingcohort'] = 'Cohorte supprimée (ID {$a})';
+$string['nosubcourses'] = 'Ce cours n\'a aucune activité sous-cours liant un autre cours.';
+$string['pluginname'] = 'Redirection après connexion';
+$string['privacy:metadata'] = 'Le plugin Redirection après connexion enregistre des règles sur les cohortes et les cours, pas sur les personnes. La règle applicable à un utilisateur découle de ses cohortes et de ses rôles, couverts par les fournisseurs de confidentialité de Moodle.';
+$string['redirectafterlogin:manage'] = 'Gérer les réglages de redirection et les règles par cohorte';
+$string['redirecturl'] = 'Redirection après connexion';
+$string['redirecturl_desc'] = 'La page de ce site où les utilisateurs arrivent juste après leur connexion, quand aucune règle de cohorte n\'en définit une. Laissez vide pour que Moodle les envoie vers leur page d\'accueil. Les personnes envoyées vers la page de connexion depuis une autre page retournent sur cette page. Exemple : /my/courses.php';
 $string['rulepriority'] = 'Priorité des règles';
-$string['rulepriority_desc'] = 'Lorsqu\'un utilisateur appartient à plusieurs cohortes configurées, la première règle de cette liste qui définit une valeur l\'emporte. Chaque URL est résolue séparément : une cohorte peut donc fournir la redirection après connexion et une autre la page d\'accueil.';
-$string['mappinghelp'] = 'La redirection après connexion s\'applique une seule fois, juste après l\'authentification. Laissez-la vide pour utiliser le réglage global, ou saisissez / pour envoyer l\'utilisateur vers sa page d\'accueil. La page d\'accueil permanente remplace la page d\'accueil du site pour les membres de la cohorte : le logo et le lien Accueil y mènent désormais, tandis que le tableau de bord et Mes cours restent accessibles. Ajoutez ?nohomeredirect=1 à n\'importe quelle URL pour suspendre la page d\'accueil personnalisée pendant le reste de votre session, ce qui rétablit le comportement global du site ; combinez-le avec le paramètre redirect=0 de Moodle pour atteindre la page d\'accueil du site elle-même.';
+$string['rulepriority_desc'] = 'Pour un utilisateur de plusieurs de ces cohortes, chaque valeur vient de la première règle de cette liste qui la définit : une cohorte peut ainsi fournir la destination après connexion et une autre la page d\'accueil.';
+$string['sectionnumber'] = 'Section {$a}';
+$string['sectionoption'] = '{$a->name} (section {$a->number})';

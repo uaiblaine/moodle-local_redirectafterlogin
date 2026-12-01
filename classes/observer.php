@@ -15,63 +15,130 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Version information.
- *
- * Redirect After Login - This Moodle plugin allows administrators to define custom redirection behavior after user login.
-                          It supports both global redirects and cohort-based redirects,
-                          giving you fine-grained control over post-login navigation
+ * Event observers for local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin;
 
-class observer {
-    public static function user_loggedin(\core\event\user_loggedin $event) {
+use local_redirectafterlogin\local\cohort_rules;
+use local_redirectafterlogin\local\section_redirect;
+
+/**
+ * Event observers for local_redirectafterlogin.
+ *
+ * Besides the login redirect, each observer keeps the per-user cache of {@see rules} and the
+ * plugin's rows in step with a core change that alters what they were derived from.
+ *
+ * @package     local_redirectafterlogin
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+final class observer {
+    /**
+     * Point $SESSION->wantsurl at the user's login destination.
+     *
+     * A wantsurl naming a page other than a home page is the page the user asked for before being
+     * sent to log in, and is kept.
+     *
+     * @param \core\event\user_loggedin $event
+     * @return void
+     */
+    public static function user_loggedin(\core\event\user_loggedin $event): void {
         global $CFG, $SESSION;
 
-        $enabled = get_config('local_redirectafterlogin', 'enableplugin');
-        if (!$enabled) {
+        if (!get_config('local_redirectafterlogin', 'enableplugin')) {
             return;
         }
+        $userid = (int) $event->objectid;
 
-        $user = $event->get_record_snapshot('user', $event->objectid);
+        // Cohort membership may have changed in a way no event reported since the last visit.
+        rules::purge_user($userid);
 
-        // Cohort membership may have changed since this user was last seen.
-        rules::purge_user($user->id);
-
-        // The after_config callback did not run for this user, because the request started while
-        // they were still logged out. Apply the override now so that core_login_get_return_url()
-        // already resolves "home" to the cohort's custom page.
-        if ($homeurl = rules::get_home_url($user)) {
+        // The after_config hook ran while this request was still anonymous, so set the home page
+        // here: core_login_get_return_url() resolves "home" later in this same request.
+        if ($homeurl = rules::get_home_url($userid)) {
             $CFG->defaulthomepage = $homeurl;
         }
 
-        $myurl = (new \moodle_url('/my/'))->out(false);
-        $rooturl = (new \moodle_url('/'))->out(false);
-
-        if (!empty($SESSION->wantsurl) && !in_array($SESSION->wantsurl, ['/my/', '/', $myurl, $rooturl])) {
+        $homes = ['/', '/my/', (new \moodle_url('/'))->out(false), (new \moodle_url('/my/'))->out(false)];
+        if (!empty($SESSION->wantsurl) && !in_array($SESSION->wantsurl, $homes, true)) {
             return;
         }
-
-        // A null login URL leaves $SESSION->wantsurl alone, which sends the user to their home
-        // page, custom or otherwise.
-        if ($loginurl = rules::get_login_url($user)) {
+        if ($loginurl = rules::get_login_url($userid)) {
             $SESSION->wantsurl = (new \moodle_url($loginurl))->out(false);
         }
     }
 
     /**
-     * Drop the cached rule for a user whose cohort membership just changed.
+     * Forget the cached rule of a user whose cohort membership changed.
      *
-     * @param \core\event\base $event
+     * @param \core\event\base $event cohort_member_added or cohort_member_removed.
+     * @return void
      */
-    public static function cohort_member_changed(\core\event\base $event) {
+    public static function cohort_member_changed(\core\event\base $event): void {
         if ($event->relateduserid) {
             rules::purge_user((int) $event->relateduserid);
         }
+    }
+
+    /**
+     * Remove the rule of a deleted cohort.
+     *
+     * cohort_delete_cohort() deletes the memberships without a cohort_member_removed event, so
+     * every cached rule may name the cohort.
+     *
+     * @param \core\event\cohort_deleted $event
+     * @return void
+     */
+    public static function cohort_deleted(\core\event\cohort_deleted $event): void {
+        cohort_rules::delete_for_cohort((int) $event->objectid);
+    }
+
+    /**
+     * Forget the cached manager flag of a user whose system role changed.
+     *
+     * @param \core\event\base $event role_assigned or role_unassigned.
+     * @return void
+     */
+    public static function role_assignment_changed(\core\event\base $event): void {
+        if ($event->contextlevel == CONTEXT_SYSTEM && $event->relateduserid) {
+            rules::purge_user((int) $event->relateduserid);
+        }
+    }
+
+    /**
+     * Forget every cached manager flag after a role definition changed, its archetype included.
+     *
+     * @param \core\event\base $event role_updated or role_deleted.
+     * @return void
+     */
+    public static function role_changed(\core\event\base $event): void {
+        rules::purge_all();
+    }
+
+    /**
+     * Forget the cached rule of a deleted user.
+     *
+     * @param \core\event\user_deleted $event
+     * @return void
+     */
+    public static function user_deleted(\core\event\user_deleted $event): void {
+        rules::purge_user((int) $event->objectid);
+    }
+
+    /**
+     * Remove the section redirect settings that name a deleted course.
+     *
+     * @param \core\event\course_deleted $event
+     * @return void
+     */
+    public static function course_deleted(\core\event\course_deleted $event): void {
+        section_redirect::forget_course((int) $event->objectid);
     }
 }

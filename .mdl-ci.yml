@@ -1,0 +1,9 @@
+# Local-only extra plugins for moodle-dev's `mdl ci` (bin/lib/local-extras.sh there).
+# GitHub's CI never reads this file, and it is export-ignored. mod_subcourse is an optional
+# companion: without it no course links another and the section redirect is inert, so the
+# section redirect tests (tests/local/section_redirect_test.php) skip on GitHub and run in the
+# local gate.
+extra-plugins:
+  - repo: moodle-mod_subcourse
+    path: mod/subcourse
+    branches: [MOODLE_503_STABLE]

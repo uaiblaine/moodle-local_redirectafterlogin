@@ -15,21 +15,29 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Upgrade steps for local_redirectafterlogin.
+ * Upgrade steps of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+/**
+ * Upgrade local_redirectafterlogin from an earlier version.
+ *
+ * Every step is upstream's and stays as it is, so a site moving from an upstream release
+ * reaches the same schema.
+ *
+ * @param int $oldversion The version installed before this upgrade.
+ * @return bool
+ */
 function xmldb_local_redirectafterlogin_upgrade($oldversion) {
     global $DB;
 
     $dbman = $DB->get_manager();
 
     if ($oldversion < 2025040305) {
-        // Create parent course toggle table.
         $table = new xmldb_table('local_redirectafterlogin_course');
         if (!$dbman->table_exists($table)) {
             $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
@@ -40,14 +48,13 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
             $table->add_index('courseid_unique', XMLDB_INDEX_UNIQUE, ['courseid']);
             $dbman->create_table($table);
         } else {
-            // Table exists from a prior upgrade — ensure sectionnum field is present.
+            // An earlier build created the table without sectionnum.
             $field = new xmldb_field('sectionnum', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '1', 'enabled');
             if (!$dbman->field_exists($table, $field)) {
                 $dbman->add_field($table, $field);
             }
         }
 
-        // Create per-subcourse section mapping table.
         $table2 = new xmldb_table('local_redirectafterlogin_map');
         if (!$dbman->table_exists($table2)) {
             $table2->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
@@ -63,11 +70,8 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026072001) {
-        // Recovery step: some environments have the plugin registered at a version above the
-        // original table-creation step (e.g. after a partial DB restore) but are missing the
-        // tables entirely, which crashes every course page via the before_http_headers hook.
-        // Recreate any missing tables. The table_exists guards make this a no-op where they
-        // already exist.
+        // Recreate the two course tables where a site records a version above 2025040305 without
+        // them (a partial database restore); a no-op where they exist.
         $table = new xmldb_table('local_redirectafterlogin_course');
         if (!$dbman->table_exists($table)) {
             $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
@@ -94,8 +98,9 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
     }
 
     if ($oldversion < 2026091001) {
-        // Cohort rules move out of the cohortmappings JSON config blob and into a table, because
-        // each cohort now carries two independent URLs plus an explicit priority.
+        // Cohort rules move from the cohortmappings JSON setting to a table holding two URLs and a
+        // priority per cohort. The URLs are copied unchecked; rules::get_for_user() ignores one
+        // that is not a page of this site.
         $table = new xmldb_table('local_redirectafterlogin_coh');
         if (!$dbman->table_exists($table)) {
             $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
@@ -124,7 +129,7 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
                     'sortorder' => $sortorder++,
                 ]);
             }
-            // Keep the old blob around so a downgrade still finds its data.
+            // The JSON setting stays, so a downgrade still finds its rules.
             set_config('cohortmappingsmigrated', 1, 'local_redirectafterlogin');
         }
 

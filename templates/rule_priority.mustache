@@ -1,0 +1,107 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_redirectafterlogin/rule_priority
+
+    The cohort rules in priority order, with the buttons that reorder and delete them.
+
+    Moving posts the form with the session key in its body; deleting opens a confirmation page.
+
+    Context variables required for this template:
+    * actionurl - The page the move buttons post to.
+    * sesskey - The session key.
+    * showhelp - Whether the order matters, which it does from two rules.
+    * rules - The rules: id, cohort (formatted name), loginurl and homeurl (plain text, may be
+      empty), canmoveup, canmovedown, deleteurl.
+
+    Example context (json):
+    {
+        "actionurl": "https://example.com/local/redirectafterlogin/mapping.php",
+        "sesskey": "abc123",
+        "showhelp": true,
+        "rules": [
+            {
+                "id": 4,
+                "cohort": "Teachers",
+                "loginurl": "/my/courses.php",
+                "homeurl": "/course/index.php?categoryid=2",
+                "canmoveup": false,
+                "canmovedown": true,
+                "deleteurl": "https://example.com/local/redirectafterlogin/mapping.php?action=delete&ruleid=4"
+            },
+            {
+                "id": 7,
+                "cohort": "Students",
+                "loginurl": "",
+                "homeurl": "/course/view.php?id=12",
+                "canmoveup": true,
+                "canmovedown": false,
+                "deleteurl": "https://example.com/local/redirectafterlogin/mapping.php?action=delete&ruleid=7"
+            }
+        ]
+    }
+}}
+<div class="local-redirectafterlogin-priority">
+    <h3>{{#str}} rulepriority, local_redirectafterlogin {{/str}}</h3>
+    {{#showhelp}}
+        <p>{{#str}} rulepriority_desc, local_redirectafterlogin {{/str}}</p>
+    {{/showhelp}}
+    <table class="generaltable">
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} cohort, cohort {{/str}}</th>
+                <th scope="col">{{#str}} loginurl, local_redirectafterlogin {{/str}}</th>
+                <th scope="col">{{#str}} homeurl, local_redirectafterlogin {{/str}}</th>
+                <th scope="col">{{#str}} actions {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#rules}}
+                <tr>
+                    <td>{{{cohort}}}</td>
+                    <td>{{loginurl}}</td>
+                    <td>{{homeurl}}</td>
+                    <td>
+                        {{#canmoveup}}
+                            <form method="post" action="{{actionurl}}" class="d-inline">
+                                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                <input type="hidden" name="action" value="moveup">
+                                <input type="hidden" name="ruleid" value="{{id}}">
+                                <button type="submit" class="btn btn-link p-0 me-1" aria-label="{{#str}} moveup {{/str}}">
+                                    {{#pix}} t/up, core, {{#str}} moveup {{/str}} {{/pix}}
+                                </button>
+                            </form>
+                        {{/canmoveup}}
+                        {{#canmovedown}}
+                            <form method="post" action="{{actionurl}}" class="d-inline">
+                                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                <input type="hidden" name="action" value="movedown">
+                                <input type="hidden" name="ruleid" value="{{id}}">
+                                <button type="submit" class="btn btn-link p-0 me-1" aria-label="{{#str}} movedown {{/str}}">
+                                    {{#pix}} t/down, core, {{#str}} movedown {{/str}} {{/pix}}
+                                </button>
+                            </form>
+                        {{/canmovedown}}
+                        <a href="{{deleteurl}}" class="btn btn-link p-0" aria-label="{{#str}} delete {{/str}}">
+                            {{#pix}} t/delete, core, {{#str}} delete {{/str}} {{/pix}}
+                        </a>
+                    </td>
+                </tr>
+            {{/rules}}
+        </tbody>
+    </table>
+</div>

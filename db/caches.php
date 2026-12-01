@@ -15,19 +15,20 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Cache definitions for local_redirectafterlogin.
+ * Cache definitions of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
-    // Resolved cohort rule per user, keyed by user id. Read on every request by the
-    // after_config callback, so it must not require a database round trip.
+    // The facts each user's redirects are decided from, keyed by user id (rules::get_for_user()).
+    // Shared application cache: the after_config hook reads it on every page of every node, and
+    // the observers in db/events.php purge it when cohort membership, roles or rules change.
     'cohortrules' => [
         'mode' => cache_store::MODE_APPLICATION,
         'simplekeys' => true,

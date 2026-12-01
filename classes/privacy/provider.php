@@ -15,28 +15,30 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Version information.
- *
- * Redirect After Login - This Moodle plugin allows administrators to define custom redirection behavior after user login.
-                          It supports both global redirects and cohort-based redirects,
-                          giving you fine-grained control over post-login navigation
+ * Privacy provider of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin\privacy;
 
 /**
- * Privacy Subsystem implementing null_provider.
+ * The plugin stores rules about cohorts and courses, not about people.
+ *
+ * The per-user cache of rules::get_for_user() and the session flag of the home page escape are
+ * derived from cohort membership and roles, which core's own providers cover.
+ *
+ * @package     local_redirectafterlogin
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements \core_privacy\local\metadata\null_provider {
-
     /**
-     * Get the language string identifier with the component's language
-     * file to explain why this plugin stores no data.
+     * The string explaining why the plugin stores no personal data.
      *
      * @return string
      */

@@ -15,46 +15,65 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Resolution of the per-cohort redirect rules.
+ * Resolution of the cohort rules and the site-wide login destination.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin;
 
 /**
- * Shared lookup of the cohort rule that applies to a given user.
+ * Which login destination and which home page apply to a user.
+ *
+ * Every door that stores or applies a URL (the cohort rules form, the site-wide setting, the login
+ * observer, the home page hook) goes through {@see self::normalise_local_url()}, so a value that
+ * reached the database another way (the 2026091001 migration copied the old JSON setting unchecked)
+ * is refused when it is used, not only when it is typed.
+ *
+ * @package     local_redirectafterlogin
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class rules {
-
-    /** @var string Table holding the per-cohort rules. */
+final class rules {
+    /** @var string Table holding one rule per cohort. */
     const TABLE = 'local_redirectafterlogin_coh';
 
-    /** @var int Plugin version that first shipped self::TABLE. */
+    /** @var int Plugin version whose upgrade created self::TABLE. */
     const TABLEVERSION = 2026091001;
 
-    /** @var string URL parameter suspending the home page override for the rest of the session. */
+    /** @var string URL parameter suspending the cohort home page for the rest of the session. */
     const ESCAPEPARAM = 'nohomeredirect';
 
+    /** @var string Session property set by self::ESCAPEPARAM. */
+    const ESCAPEFLAG = 'local_redirectafterlogin_nohome';
+
+    /** @var int Length of the loginurl and homeurl columns. */
+    const URLMAXLENGTH = 1333;
+
+    /** @var string Cache definition holding the resolved rule per user id. */
+    const CACHE = 'cohortrules';
+
     /**
-     * Whether the rules table is guaranteed to exist.
+     * Whether the rules table exists.
      *
-     * Reading the plugin version avoids a schema lookup on every request, which matters because
-     * the after_config callback runs for every page of the site.
+     * The after_config hook runs on every page, including the ones a site shows between deploying
+     * this code and running the upgrade that creates the table; reading the installed version
+     * avoids a schema query on each of them.
      *
      * @return bool
      */
-    protected static function table_available(): bool {
+    private static function table_available(): bool {
         return (int) get_config('local_redirectafterlogin', 'version') >= self::TABLEVERSION;
     }
 
     /**
-     * All configured rules, highest priority first.
+     * Every cohort rule, highest priority first.
      *
-     * @return array
+     * @return array Rule records keyed by id.
      */
     public static function get_all(): array {
         global $DB;
@@ -62,30 +81,35 @@ class rules {
         if (!self::table_available()) {
             return [];
         }
-
         return $DB->get_records(self::TABLE, null, 'sortorder ASC, id ASC');
     }
 
     /**
-     * The URLs that apply to a user, resolved across every cohort they belong to.
+     * The facts a user's redirects are decided from, cached per user.
      *
-     * Each URL is resolved independently: the highest priority cohort that actually defines a
-     * value wins, so a cohort may contribute only a login URL and another only a home page.
+     * The URLs are resolved field by field: the highest priority cohort that defines a value wins,
+     * so one cohort may supply the login destination and another the home page. A stored URL that
+     * is not a local path is skipped, and the next cohort's value is used instead.
      *
-     * @param \stdClass $user
-     * @return array Array with 'loginurl' and 'homeurl' keys, either of which may be null.
+     * @param int $userid
+     * @return array Keys 'loginurl' and 'homeurl' (root-relative path or null) and 'manager'
+     *     (whether the user holds a role of the manager archetype in the system context).
      */
-    public static function get_for_user(\stdClass $user): array {
+    public static function get_for_user(int $userid): array {
         global $DB;
 
-        $empty = ['loginurl' => null, 'homeurl' => null];
-
-        if (empty($user->id) || isguestuser($user) || !self::table_available()) {
-            return $empty;
+        $resolved = ['loginurl' => null, 'homeurl' => null, 'manager' => false];
+        if ($userid <= 0 || isguestuser($userid)) {
+            return $resolved;
+        }
+        if (!self::table_available()) {
+            // Not cached: the entry would outlive the upgrade that brings the rules.
+            $resolved['manager'] = self::holds_manager_role($userid);
+            return $resolved;
         }
 
-        $cache = \cache::make('local_redirectafterlogin', 'cohortrules');
-        $cached = $cache->get($user->id);
+        $cache = \cache::make('local_redirectafterlogin', self::CACHE);
+        $cached = $cache->get($userid);
         if (is_array($cached)) {
             return $cached;
         }
@@ -95,139 +119,207 @@ class rules {
                   JOIN {cohort_members} cm ON cm.cohortid = r.cohortid
                  WHERE cm.userid = :userid
               ORDER BY r.sortorder ASC, r.id ASC";
-
-        $resolved = $empty;
-        foreach ($DB->get_records_sql($sql, ['userid' => $user->id]) as $rule) {
+        foreach ($DB->get_records_sql($sql, ['userid' => $userid]) as $rule) {
             foreach (['loginurl', 'homeurl'] as $field) {
-                if ($resolved[$field] === null && trim((string) $rule->$field) !== '') {
-                    $resolved[$field] = trim($rule->$field);
+                if ($resolved[$field] === null) {
+                    $resolved[$field] = self::normalise_local_url($rule->$field);
                 }
             }
         }
+        $resolved['manager'] = self::holds_manager_role($userid);
 
-        $cache->set($user->id, $resolved);
-
+        $cache->set($userid, $resolved);
         return $resolved;
     }
 
     /**
-     * Whether the user is exempt from redirection because of their site role.
+     * Whether the user holds a role of the manager archetype in the system context.
      *
-     * @param \stdClass $user
+     * Read by archetype rather than by role id: the manager role is id 1 only on a site installed
+     * with the default roles, and a site may define more roles of that archetype.
+     *
+     * @param int $userid
      * @return bool
      */
-    public static function is_excluded(\stdClass $user): bool {
-        if (is_siteadmin($user) && !get_config('local_redirectafterlogin', 'includeadmin')) {
+    private static function holds_manager_role(int $userid): bool {
+        global $DB;
+
+        $roleids = array_keys(get_archetype_roles('manager'));
+        if (!$roleids) {
+            return false;
+        }
+        [$insql, $params] = $DB->get_in_or_equal($roleids, SQL_PARAMS_NAMED, 'role');
+        $params['userid'] = $userid;
+        $params['contextid'] = \context_system::instance()->id;
+        return $DB->record_exists_select(
+            'role_assignments',
+            "userid = :userid AND contextid = :contextid AND roleid $insql",
+            $params
+        );
+    }
+
+    /**
+     * Whether the settings exempt this user from every redirect of the plugin.
+     *
+     * @param int $userid
+     * @return bool
+     */
+    public static function is_excluded(int $userid): bool {
+        if (!get_config('local_redirectafterlogin', 'includeadmin') && is_siteadmin($userid)) {
             return true;
         }
-
-        $syscontext = \context_system::instance();
-        if (user_has_role_assignment($user->id, 1, $syscontext->id)
-                && !get_config('local_redirectafterlogin', 'includemanager')) {
-            return true;
+        if (!get_config('local_redirectafterlogin', 'includemanager')) {
+            return self::get_for_user($userid)['manager'];
         }
-
         return false;
     }
 
     /**
-     * The one-off destination to use straight after this user logs in.
+     * Where to send this user once, straight after they log in.
      *
-     * Falls back to the site wide setting when no cohort defines one. A null result means core
-     * decides where to go, which lands the user on their home page.
+     * The cohort rule wins, then the site-wide setting. Null means the plugin leaves the decision
+     * to core, which sends the user to their home page.
      *
-     * @param \stdClass $user
-     * @return string|null
+     * @param int $userid
+     * @return string|null Root-relative path.
      */
-    public static function get_login_url(\stdClass $user): ?string {
-        if (self::is_excluded($user)) {
+    public static function get_login_url(int $userid): ?string {
+        if (self::is_excluded($userid)) {
             return null;
         }
-
-        $rule = self::get_for_user($user);
+        $rule = self::get_for_user($userid);
         if ($rule['loginurl'] !== null) {
             return $rule['loginurl'];
         }
-
-        $global = trim((string) get_config('local_redirectafterlogin', 'redirecturl'));
-
-        return $global !== '' ? $global : null;
+        return self::normalise_local_url((string) get_config('local_redirectafterlogin', 'redirecturl'));
     }
 
     /**
-     * The permanent home page for this user, as a root relative path.
+     * The page that replaces the site home page for this user.
      *
-     * @param \stdClass $user
-     * @return string|null
+     * @param int $userid
+     * @return string|null Root-relative path, never the site front page itself.
      */
-    public static function get_home_url(\stdClass $user): ?string {
-        $rule = self::get_for_user($user);
-        if ($rule['homeurl'] === null) {
+    public static function get_home_url(int $userid): ?string {
+        $url = self::get_for_user($userid)['homeurl'];
+        if ($url === null || self::redirects_home($url) || self::is_excluded($userid)) {
             return null;
         }
-
-        if (self::is_excluded($user)) {
-            return null;
-        }
-
-        $url = self::normalise_local_url($rule['homeurl']);
-
-        return ($url === null || self::points_at_site_root($url)) ? null : $url;
+        return $url;
     }
 
     /**
-     * Reduce a URL to the root relative form that core's home page handling requires.
+     * Reduce a URL on this site to the root-relative path core's home page handling accepts.
      *
-     * Core resolves a custom home page through PARAM_LOCALURL, so anything off this site is
-     * rejected rather than silently sending users somewhere unexpected.
+     * Mirrors the test of get_default_home_page_url() in lib/moodlelib.php (a leading slash, then
+     * PARAM_LOCALURL on the absolute form), and also refuses a protocol-relative "//host" form,
+     * backslashes, which a browser may read as another host, dot segments, which could reach the
+     * front page under another spelling, and anything longer than the column that stores it.
      *
-     * @param string|null $url
-     * @return string|null
+     * @param string|null $url A path starting with / or an absolute URL starting with $CFG->wwwroot.
+     * @return string|null The path, or null when the URL is empty or not on this site.
      */
     public static function normalise_local_url(?string $url): ?string {
         global $CFG;
 
         $url = trim((string) $url);
-        if ($url === '') {
-            return null;
-        }
-
-        if (strpos($url, $CFG->wwwroot) === 0) {
+        if ($url !== '' && str_starts_with($url, $CFG->wwwroot . '/')) {
             $url = substr($url, strlen($CFG->wwwroot));
         }
-
-        if ($url === '' || $url[0] !== '/') {
+        if ($url === '' || $url[0] !== '/' || str_starts_with($url, '//') || str_contains($url, '\\')) {
             return null;
         }
-
-        return clean_param($CFG->wwwroot . $url, PARAM_LOCALURL) ? $url : null;
+        if (\core_text::strlen($url) > self::URLMAXLENGTH || preg_match('~(^|/)\.{1,2}(/|\?|#|$)~', rawurldecode($url))) {
+            return null;
+        }
+        return clean_param($CFG->wwwroot . $url, PARAM_LOCALURL) === '' ? null : $url;
     }
 
     /**
-     * Whether a path is the site front page, which would redirect to itself forever.
+     * Why a URL typed in one of the two fields cannot be stored, if it cannot.
      *
+     * @param string $field 'loginurl' or 'homeurl'.
      * @param string $url
+     * @return string|null The error message, or null when the URL may be stored.
+     */
+    public static function url_error(string $field, string $url): ?string {
+        if (trim($url) === '') {
+            return null;
+        }
+        $path = self::normalise_local_url($url);
+        if ($path === null) {
+            return get_string('invalidurl', 'local_redirectafterlogin');
+        }
+        if ($field === 'homeurl' && self::redirects_home($path)) {
+            return get_string('homeurlloop', 'local_redirectafterlogin');
+        }
+        return null;
+    }
+
+    /**
+     * Whether a path is the site front page, which as a home page would redirect to itself.
+     *
+     * index.php redirects a HOMEPAGE_URL user whatever its parameters, so every spelling of it
+     * counts: "/", "/index.php", "/index.php/anything" (slash arguments) and percent-encoded forms.
+     *
+     * @param string $url Root-relative path.
      * @return bool
      */
     public static function points_at_site_root(string $url): bool {
         $path = parse_url($url, PHP_URL_PATH);
-
-        return $path === null || $path === false || $path === '' || $path === '/' || $path === '/index.php';
+        if (!is_string($path)) {
+            return true;
+        }
+        return preg_match('~^/*(index\.php(/.*)?)?$~i', rawurldecode($path)) === 1;
     }
 
     /**
-     * Forget the cached rule for one user.
+     * Whether a page, as a home page, would send the user back to the home page: a loop.
+     *
+     * Besides the front page itself: the site course (course/view.php redirects it to the front
+     * page, as course/section.php does for its sections), the Dashboard while it is disabled
+     * (my/index.php) and "My courses" while it is disabled (my/courses.php redirects to the home
+     * page URL). Read when the rule is saved and again on every use, since a site setting may
+     * change in between.
+     *
+     * @param string $url Root-relative path.
+     * @return bool
+     */
+    public static function redirects_home(string $url): bool {
+        global $CFG, $DB;
+
+        if (self::points_at_site_root($url)) {
+            return true;
+        }
+        $path = strtolower(rawurldecode((string) parse_url($url, PHP_URL_PATH)));
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $id = (int) ($query['id'] ?? 0);
+
+        return match ($path) {
+            '/my', '/my/', '/my/index.php' => isset($CFG->enabledashboard) && empty($CFG->enabledashboard),
+            '/my/courses.php' => isset($CFG->enablemycourses) && empty($CFG->enablemycourses),
+            '/course/view.php' => $id == SITEID,
+            '/course/section.php' => $id > 0 && $DB->get_field('course_sections', 'course', ['id' => $id]) == SITEID,
+            default => false,
+        };
+    }
+
+    /**
+     * Forget the cached rule of one user.
      *
      * @param int $userid
+     * @return void
      */
     public static function purge_user(int $userid): void {
-        \cache::make('local_redirectafterlogin', 'cohortrules')->delete($userid);
+        \cache::make('local_redirectafterlogin', self::CACHE)->delete($userid);
     }
 
     /**
-     * Forget every cached rule, for use when the rules themselves change.
+     * Forget every cached rule, after a change that may affect any user.
+     *
+     * @return void
      */
     public static function purge_all(): void {
-        \cache::make('local_redirectafterlogin', 'cohortrules')->purge();
+        \cache::make('local_redirectafterlogin', self::CACHE)->purge();
     }
 }

@@ -1,81 +1,104 @@
-# Redirect After Login - Moodle Plugin
+# Redirect after login (local_redirectafterlogin)
 
-This Moodle plugin allows administrators to define custom redirection behavior after user login. It supports both **global redirects** and **cohort-based redirects**, giving you fine-grained control over post-login navigation.
+A Moodle local plugin that decides where people land:
 
----
+- **After login**: a site-wide page, or a page per cohort, that users open once, right after they
+  log in. People who were sent to the login page from another page still go back to that page.
+- **As their home page**: a page per cohort that replaces the site home page for its members. The
+  logo, the "Home" link and the site address lead there; the Dashboard and "My courses" stay
+  reachable.
+- **Inside linked courses**: a course that links other courses through
+  [Subcourse](https://moodle.org/plugins/mod_subcourse) activities can open each linked course at a
+  chosen section instead of its course page.
 
-## 🆕 Features
+This repository is a fork of
+[E-learningTouch/moodle-local_redirectafterlogin](https://github.com/E-learningTouch/moodle-local_redirectafterlogin),
+brought to the uaiblaine fleet standard for Moodle 5.3 (see `CHANGELOG.md`).
 
-### ✅ Global Redirection (since v1.0.0 – 2024-05-01)
-- Redirect all users to a specific URL after login (e.g. `/my/`, a course, or a dashboard).
-- Option to exclude **administrators** and/or **managers** from global redirection.
+## Requirements
 
-### ✅ Cohort-based Redirection (since v1.1.0 – 2024-05-09)
-- Assign specific redirect URLs to individual cohorts.
-- Cohorts already mapped are hidden from the dropdown to avoid duplicates.
-- Add multiple cohort mappings in a single form.
-- Display of existing mappings in a table with delete icons.
-- Option to exclude **admins** and/or **managers** from **cohort-based redirects**.
+- Moodle 5.3 (`$plugin->requires = 2026100500`, `$plugin->supported = [503, 503]`).
+- No required dependency. The linked course sections need the optional `mod_subcourse` activity;
+  without it the course setting is not offered.
 
-### ✅ Bug Fixes (v1.1.1 – 2024-05-28)
-- Fixed Moodle error during signup caused by `$SESSION->wantsurl` being stored as an object (now stored as a string using `->out(false)`).
+## Installation
 
----
+1. Copy the plugin to `local/redirectafterlogin` (or install the zip from Site administration >
+   Plugins > Install plugins).
+2. Visit Site administration > Notifications to finish the installation.
+3. Review Site administration > Plugins > Local plugins > Redirect after login: redirects are on
+   after installation, with "/my/" as the site-wide page after login.
 
-## 🛠️ Installation
+## Configuration
 
-1. Copy the plugin into:  
-   `local/redirectafterlogin`
+### Site-wide settings
 
-2. Go to **Site administration > Notifications** to trigger the installation.
+Site administration > Plugins > Local plugins > Redirect after login:
 
----
+| Setting | Stored as | Default | What it does |
+|---|---|---|---|
+| Enable redirects | `local_redirectafterlogin/enableplugin` | on | Turns every redirect of the plugin on or off; the rules are kept. |
+| Redirect after login | `local_redirectafterlogin/redirecturl` | `/my/` | The page users land on after login when no cohort rule sets one. Empty: Moodle's own behaviour. |
+| Redirect administrators | `local_redirectafterlogin/includeadmin` | off | When off, site administrators are never redirected. |
+| Redirect managers | `local_redirectafterlogin/includemanager` | off | When off, people with a role of the manager archetype at site level are never redirected. |
 
-## ⚙️ Configuration
+### Cohort rules
 
-Access the plugin settings at:  
-**Site administration > Plugins > Local plugins > Redirect After Login**
+Site administration > Plugins > Local plugins > Cohort rules. Each cohort may have one rule with:
 
-You can configure:
+- **After login**: where its members land once after login (empty: the site-wide setting; `/`:
+  their home page).
+- **Home page**: the page that replaces the site home page for them. The site front page itself
+  is refused, because it would redirect to itself.
 
-- ✅ Enable/disable the plugin.
-- ✅ Set the default global redirect URL.
-- ✅ Choose whether to apply redirection to admins and/or managers.
-- ✅ Define cohort-specific redirects via the **"Cohort redirect mappings"** subpage.
+A user in several cohorts gets each value from the first rule in the priority list that sets it.
+Appending `?nohomeredirect=1` to any address of the site suspends the cohort home page for the
+rest of the session; `?nohomeredirect=0` restores it.
 
----
+Every URL must be a page of this site, entered as a path (`/course/view.php?id=12`) or as a full
+address on this site. Off-site addresses are refused when typed and ignored when found in the
+database: Moodle's login page itself discards an off-site destination.
 
-## 🔁 Redirection Logic
+Changes to the cohort rules are recorded in Site administration > Reports > Config changes, under
+the name `cohortrule_<cohort id>`.
 
-1. If the user belongs to a cohort with a defined redirect → they are redirected to that URL (first match wins).
-2. If no cohort match → global redirect applies.
-3. If neither is defined → Moodle default behavior is used.
-4. Exclusion rules for admins and managers are respected.
+### Linked course sections
 
----
+In a course with Subcourse activities, Course administration > Linked course sections. Enable
+"Open linked courses at a section" and choose a section for each linked course. Visitors of a
+linked course's main page are then sent to that section. People who can edit the linked course,
+and administrators and managers the site settings exempt, still see the course page; a link to a
+specific section is followed as it is. Changing where a linked course opens requires the right
+to edit both courses.
 
-## 🌐 Language Support
+## Capabilities
 
-- English (en)
-- French (fr)
+| Capability | Context | Default | What it allows |
+|---|---|---|---|
+| `local/redirectafterlogin:manage` | System | Manager | Edit the site-wide settings and the cohort rules (`RISK_CONFIG`, `RISK_PERSONAL`). |
 
----
+The linked course sections page uses core's `moodle/course:update`, in the parent course and in
+each linked course whose section is changed.
 
-## 🧪 Compatibility
+## Data stored
 
-- Tested with **Moodle 4.5+**
-- Works with both `/login/index.php` and `/login/signup.php`
-- Safely stores all redirect URLs as **strings** to avoid session errors
+| Table | What it keeps | How long |
+|---|---|---|
+| `local_redirectafterlogin_coh` | One rule per cohort: cohort id, the two URLs, the priority. | Until the rule or the cohort is deleted. |
+| `local_redirectafterlogin_course` | Per parent course: whether linked courses open at a section. The `sectionnum` column is unused, kept for schema compatibility with upstream. | Until the course is deleted. |
+| `local_redirectafterlogin_map` | Per parent and linked course: the section number to open. | Until either course is deleted. |
 
----
+The plugin stores no personal data. A per-user cache (`cohortrules`, an application cache)
+holds the rule that applies to each user, derived from cohort membership and site roles, and is
+purged when those change. The `?nohomeredirect` choice lives in the user's session only.
+The plugin makes no outbound connection and uses no external service.
 
-## 📄 License
+## Privacy
 
-This plugin is licensed under the **GNU GPL v3**.  
+The privacy provider declares that the plugin stores no personal data
+(`core_privacy\local\metadata\null_provider`).
 
----
+## Licence
 
-## 🙋 Maintainer
-
-Developed by [Samar - Elearning Touch]  
-Contact: [Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com>]
+GNU GPL v3 or later; see `LICENSE`. Original work by E-learning Touch'
+(https://www.elearningtouch.com), written by Samar Al Khalil and Deepali Gujarathi.

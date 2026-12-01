@@ -15,32 +15,57 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Version information.
- *
- * Redirect After Login - This Moodle plugin allows administrators to define custom redirection behavior after user login.
-                          It supports both global redirects and cohort-based redirects,
-                          giving you fine-grained control over post-login navigation
+ * Event observers of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $observers = [
     [
-        'eventname' => '\\core\\event\\user_loggedin',
-        'callback'  => '\\local_redirectafterlogin\\observer::user_loggedin',
-        'priority'  => 1000,
+        'eventname' => '\core\event\user_loggedin',
+        'callback' => '\local_redirectafterlogin\observer::user_loggedin',
+        // Ahead of observers that may read $SESSION->wantsurl later in the login request.
+        'priority' => 1000,
     ],
     [
-        'eventname' => '\\core\\event\\cohort_member_added',
-        'callback'  => '\\local_redirectafterlogin\\observer::cohort_member_changed',
+        'eventname' => '\core\event\cohort_member_added',
+        'callback' => '\local_redirectafterlogin\observer::cohort_member_changed',
     ],
     [
-        'eventname' => '\\core\\event\\cohort_member_removed',
-        'callback'  => '\\local_redirectafterlogin\\observer::cohort_member_changed',
+        'eventname' => '\core\event\cohort_member_removed',
+        'callback' => '\local_redirectafterlogin\observer::cohort_member_changed',
+    ],
+    [
+        'eventname' => '\core\event\cohort_deleted',
+        'callback' => '\local_redirectafterlogin\observer::cohort_deleted',
+    ],
+    [
+        'eventname' => '\core\event\role_assigned',
+        'callback' => '\local_redirectafterlogin\observer::role_assignment_changed',
+    ],
+    [
+        'eventname' => '\core\event\role_unassigned',
+        'callback' => '\local_redirectafterlogin\observer::role_assignment_changed',
+    ],
+    [
+        'eventname' => '\core\event\role_updated',
+        'callback' => '\local_redirectafterlogin\observer::role_changed',
+    ],
+    [
+        'eventname' => '\core\event\role_deleted',
+        'callback' => '\local_redirectafterlogin\observer::role_changed',
+    ],
+    [
+        'eventname' => '\core\event\user_deleted',
+        'callback' => '\local_redirectafterlogin\observer::user_deleted',
+    ],
+    [
+        'eventname' => '\core\event\course_deleted',
+        'callback' => '\local_redirectafterlogin\observer::course_deleted',
     ],
 ];

@@ -18,135 +18,106 @@
  * Hook callbacks for local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 namespace local_redirectafterlogin;
 
+use core\hook\after_config;
 use core\hook\output\before_http_headers;
+use local_redirectafterlogin\local\section_redirect;
 
-class hook_callbacks {
+/**
+ * Hook callbacks for local_redirectafterlogin.
+ *
+ * @package     local_redirectafterlogin
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+final class hook_callbacks {
+    /**
+     * Make the cohort's home page this user's home page for the rest of the request.
+     *
+     * get_home_page() reports HOMEPAGE_URL for a local path in $CFG->defaulthomepage, so changing
+     * it in memory moves the logo, the Home node, the site root and the post-login landing page,
+     * and writes nothing. /my/ and /my/courses.php stay reachable because neither acts on
+     * HOMEPAGE_URL.
+     *
+     * @param after_config $hook
+     * @return void
+     */
+    public static function after_config(after_config $hook): void {
+        global $CFG, $SCRIPT;
+
+        if (CLI_SCRIPT || during_initial_install() || !empty($CFG->upgraderunning)) {
+            return;
+        }
+        self::apply_home_page((string) $SCRIPT);
+    }
 
     /**
-     * Make the cohort's custom page act as this user's home page for the whole request.
+     * The home page override of {@see self::after_config()}, past its CLI and upgrade guards.
      *
-     * Core resolves "home" through get_home_page(), which accepts a local path in
-     * $CFG->defaulthomepage and then reports HOMEPAGE_URL. Overriding it in memory is enough for
-     * the logo, the Home navigation node, the site root and the post-login destination to follow,
-     * while /my/ and /my/courses.php keep working normally because neither honours HOMEPAGE_URL.
-     *
-     * @param \core\hook\after_config|null $hook
+     * @param string $script The script being served, root-relative ($SCRIPT). The admin directory is
+     *     always /admin/ on Moodle 5.x, where renaming the admin directory is deprecated.
+     * @return void
      */
-    public static function after_config(?\core\hook\after_config $hook = null): void {
+    public static function apply_home_page(string $script): void {
         global $CFG, $USER, $SESSION;
 
-        if (CLI_SCRIPT || during_initial_install() || isset($CFG->upgraderunning)) {
+        // Administration pages read $CFG->defaulthomepage to show and save the site setting
+        // (admin/classes/setting.php), so an override there would be saved as the site's value.
+        if (str_starts_with($script, '/admin/')) {
+            return;
+        }
+        if (!get_config('local_redirectafterlogin', 'enableplugin') || !isloggedin() || isguestuser()) {
             return;
         }
 
-        if (!get_config('local_redirectafterlogin', 'enableplugin')) {
-            return;
-        }
-
-        if (!isloggedin() || isguestuser()) {
-            return;
-        }
-
-        // Escape hatch, so the real site front page stays reachable. Passing 0 restores the
-        // override without having to log out.
+        // The way back to the site home page: 1 suspends the cohort home page for the session,
+        // 0 restores it.
         $escape = optional_param(rules::ESCAPEPARAM, -1, PARAM_INT);
         if ($escape !== -1) {
-            $SESSION->local_redirectafterlogin_nohome = ($escape !== 0);
+            $SESSION->{rules::ESCAPEFLAG} = ($escape !== 0);
         }
-        if (!empty($SESSION->local_redirectafterlogin_nohome)) {
+        if (!empty($SESSION->{rules::ESCAPEFLAG})) {
             return;
         }
 
-        if ($homeurl = rules::get_home_url($USER)) {
+        if ($homeurl = rules::get_home_url((int) $USER->id)) {
             $CFG->defaulthomepage = $homeurl;
         }
     }
 
     /**
-     * Redirect users to section=1 when visiting a subcourse linked from a parent course
-     * that has the "force section 1 redirect" feature enabled.
+     * Send a visitor of a linked course's main page to the section its parent course chose.
      *
      * @param before_http_headers $hook
+     * @return void
      */
     public static function before_http_headers(before_http_headers $hook): void {
-        global $PAGE, $DB, $USER;
+        global $PAGE;
 
-        // Only act on course/view.php, not course/section.php (which also uses course-view-* pagetype).
-        if (strpos($PAGE->pagetype, 'course-view-') !== 0) {
+        // Only course/view.php without a section: course/section.php shares its course-view-*
+        // page type, and a section parameter is an explicit choice of the visitor.
+        if (!str_starts_with($PAGE->pagetype, 'course-view-') || !$PAGE->has_set_url()) {
             return;
         }
-        $scriptname = basename(parse_url($PAGE->url->out_as_local_url(), PHP_URL_PATH));
-        if ($scriptname !== 'view.php') {
+        if (!$PAGE->url->compare(new \moodle_url('/course/view.php'), URL_MATCH_BASE)) {
             return;
         }
-
-        // Check if plugin is enabled.
-        if (!get_config('local_redirectafterlogin', 'enableplugin')) {
+        if (optional_param('section', null, PARAM_INT) !== null) {
             return;
         }
-
-        // Get the current course ID from the page context.
-        $context = $PAGE->context;
-        if ($context->contextlevel !== CONTEXT_COURSE) {
-            return;
-        }
-        $courseid = $PAGE->course->id;
-
-        // If the URL already has a section parameter, do not redirect.
-        $section = optional_param('section', null, PARAM_INT);
-        if ($section !== null) {
+        if (!get_config('local_redirectafterlogin', 'enableplugin') || $PAGE->context->contextlevel != CONTEXT_COURSE) {
             return;
         }
 
-        // Check admin/manager exclusions.
-        $includeadmin = get_config('local_redirectafterlogin', 'includeadmin');
-        $includemanager = get_config('local_redirectafterlogin', 'includemanager');
-
-        if (is_siteadmin($USER) && !$includeadmin) {
-            return;
+        if ($target = section_redirect::target((int) $PAGE->course->id)) {
+            redirect($target);
         }
-
-        $syscontext = \context_system::instance();
-        if (user_has_role_assignment($USER->id, 1, $syscontext->id) && !$includemanager) {
-            return;
-        }
-
-        // Guard against missing tables (e.g. plugin registered but schema not created on this
-        // environment) so a broken install cannot crash every course page.
-        if (!$DB->get_manager()->table_exists('local_redirectafterlogin_map')) {
-            return;
-        }
-
-        // Look up per-subcourse mapping from an enabled parent course.
-        $sql = "SELECT lrm.sectionnum
-                  FROM {local_redirectafterlogin_map} lrm
-                  JOIN {local_redirectafterlogin_course} lrc ON lrc.courseid = lrm.courseid
-                 WHERE lrc.enabled = 1
-                   AND lrm.subcourseid = :courseid";
-
-        $record = $DB->get_record_sql($sql, ['courseid' => $courseid], IGNORE_MULTIPLE);
-        if (!$record) {
-            return;
-        }
-
-        // Look up the section DB id for section.php URL.
-        $section = $DB->get_record('course_sections', [
-            'course' => $courseid,
-            'section' => $record->sectionnum,
-        ]);
-        if (!$section) {
-            return;
-        }
-
-        // Redirect using section.php (preserves learning map layout).
-        $redirecturl = new \moodle_url('/course/section.php', ['id' => $section->id]);
-        redirect($redirecturl);
     }
 }

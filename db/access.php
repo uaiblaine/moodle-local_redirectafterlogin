@@ -15,18 +15,19 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Capability definitions.
+ * Capabilities of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
-
-    // Configure the global redirect settings and the cohort redirect mappings.
+    // Edit the site-wide settings and the cohort rules, which decide where every member of a
+    // cohort lands after login.
     'local/redirectafterlogin:manage' => [
         'riskbitmask'  => RISK_CONFIG | RISK_PERSONAL,
         'captype'      => 'write',
