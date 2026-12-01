@@ -48,17 +48,32 @@ final class rule_priority implements renderable, templatable {
     /** @var \moodle_url The rules page. */
     private \moodle_url $pageurl;
 
+    /** @var array|null Ids of the rules the user may change, or null for all. */
+    private ?array $editable;
+
     /**
      * Constructor.
      *
      * @param array $rules Rule records in priority order.
      * @param array $cohorts Formatted cohort names keyed by id.
      * @param \moodle_url $pageurl The rules page.
+     * @param array|null $editable Ids of the rules the user may change, or null for all.
      */
-    public function __construct(array $rules, array $cohorts, \moodle_url $pageurl) {
+    public function __construct(array $rules, array $cohorts, \moodle_url $pageurl, ?array $editable = null) {
         $this->rules = $rules;
         $this->cohorts = $cohorts;
         $this->pageurl = $pageurl;
+        $this->editable = $editable === null ? null : array_map('intval', $editable);
+    }
+
+    /**
+     * Whether the user may change a rule.
+     *
+     * @param \stdClass|null $rule
+     * @return bool
+     */
+    private function is_editable(?\stdClass $rule): bool {
+        return $rule !== null && ($this->editable === null || in_array((int) $rule->id, $this->editable, true));
     }
 
     /**
@@ -71,14 +86,22 @@ final class rule_priority implements renderable, templatable {
         $rules = array_values($this->rules);
         $rows = [];
         foreach ($rules as $position => $rule) {
+            $editable = $this->is_editable($rule);
+            if (isset($this->cohorts[$rule->cohortid])) {
+                $cohort = $this->cohorts[$rule->cohortid];
+            } else if ($editable) {
+                $cohort = get_string('missingcohort', 'local_redirectafterlogin', (int) $rule->cohortid);
+            } else {
+                $cohort = get_string('hiddencohort', 'local_redirectafterlogin');
+            }
             $rows[] = [
                 'id' => (int) $rule->id,
-                'cohort' => $this->cohorts[$rule->cohortid]
-                    ?? get_string('missingcohort', 'local_redirectafterlogin', (int) $rule->cohortid),
-                'loginurl' => (string) $rule->loginurl,
-                'homeurl' => (string) $rule->homeurl,
-                'canmoveup' => $position > 0,
-                'canmovedown' => $position < count($rules) - 1,
+                'cohort' => $cohort,
+                'loginurl' => $editable ? (string) $rule->loginurl : '',
+                'homeurl' => $editable ? (string) $rule->homeurl : '',
+                'editable' => $editable,
+                'canmoveup' => $editable && $this->is_editable($rules[$position - 1] ?? null),
+                'canmovedown' => $editable && $this->is_editable($rules[$position + 1] ?? null),
                 'deleteurl' => (new \moodle_url($this->pageurl, ['action' => 'delete', 'ruleid' => $rule->id]))->out(false),
             ];
         }

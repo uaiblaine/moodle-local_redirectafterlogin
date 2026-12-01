@@ -35,9 +35,11 @@ $string['applytoall_label_help'] = 'Enregistre les réglages et envoie les visit
 **Exemple :** choisissez « Section 1 » et cliquez sur « Appliquer à tous » pour ouvrir la première section de chaque cours lié.';
 $string['cachedef_cohortrules'] = 'Destination après connexion et page d\'accueil applicables à chaque utilisateur';
 $string['cannotmapcourse'] = 'Seules les personnes qui peuvent modifier ce cours peuvent changer l\'endroit où il s\'ouvre.';
+$string['cannotswitch'] = 'Seules les personnes qui peuvent modifier chaque cours lié configuré ici peuvent activer ou désactiver cette option.';
 $string['cohortredirectmappings'] = 'Règles par cohorte';
 $string['coursesectionrules'] = 'Sections des cours liés';
 $string['deleterule_confirm'] = 'Supprimer la règle de la cohorte « {$a} » ? Ses membres suivront le réglage du site dès leur prochaine connexion.';
+$string['duplicatecohort'] = 'Cette cohorte est déjà choisie dans une autre nouvelle règle.';
 $string['enableplugin'] = 'Activer les redirections';
 $string['enableplugin_desc'] = 'Active ou désactive toutes les redirections du plugin : la destination après connexion, les pages d\'accueil des cohortes et les sections des cours liés. Désactivé, les réglages et les règles sont conservés et rien n\'est redirigé.';
 $string['enablesectionredirect'] = 'Ouvrir les cours liés sur une section';
@@ -50,6 +52,8 @@ $string['enablesectionredirect_help'] = 'Envoie les personnes qui ouvrent un cou
 
 Rien ne se passe tant que « Activer les redirections » est désactivé dans l\'administration du site.';
 $string['existingmappings'] = 'Règles de cohorte existantes';
+$string['hiddencohort'] = 'Une cohorte que vous ne pouvez pas voir';
+$string['hiddencourse'] = 'Un cours que vous ne pouvez pas voir (ID {$a})';
 $string['homeurl'] = 'Page d\'accueil';
 $string['homeurl_help'] = 'Une page de ce site qui remplace la page d\'accueil du site pour les membres de la cohorte : le logo, le lien « Accueil » et l\'adresse du site y mènent.
 
@@ -87,3 +91,4 @@ $string['rulepriority'] = 'Priorité des règles';
 $string['rulepriority_desc'] = 'Pour un utilisateur de plusieurs de ces cohortes, chaque valeur vient de la première règle de cette liste qui la définit : une cohorte peut ainsi fournir la destination après connexion et une autre la page d\'accueil.';
 $string['sectionnumber'] = 'Section {$a}';
 $string['sectionoption'] = '{$a->name} (section {$a->number})';
+$string['subcoursemissing'] = 'L\'activité Sous-cours (mod_subcourse) n\'est pas installée : aucun cours n\'en lie un autre.';

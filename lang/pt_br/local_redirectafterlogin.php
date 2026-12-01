@@ -34,9 +34,11 @@ $string['applytoall_label_help'] = 'Salva as configurações e envia os visitant
 **Exemplo:** escolha "Seção 1" e clique em "Aplicar a todos" para abrir a primeira seção de cada curso vinculado.';
 $string['cachedef_cohortrules'] = 'Destino após o login e página inicial que valem para cada usuário';
 $string['cannotmapcourse'] = 'Só quem pode editar este curso pode mudar onde ele abre.';
+$string['cannotswitch'] = 'Só quem pode editar todos os cursos vinculados mapeados aqui pode ligar ou desligar esta opção.';
 $string['cohortredirectmappings'] = 'Regras por coorte';
 $string['coursesectionrules'] = 'Seções dos cursos vinculados';
 $string['deleterule_confirm'] = 'Excluir a regra da coorte "{$a}"? Os membros passam a seguir a configuração do site a partir do próximo login.';
+$string['duplicatecohort'] = 'Esta coorte já foi escolhida em outra regra nova.';
 $string['enableplugin'] = 'Ativar redirecionamentos';
 $string['enableplugin_desc'] = 'Liga ou desliga todos os redirecionamentos do plugin: o destino após o login, as páginas iniciais das coortes e as seções dos cursos vinculados. Desligado, as configurações e as regras são mantidas e nada é redirecionado.';
 $string['enablesectionredirect'] = 'Abrir os cursos vinculados numa seção';
@@ -49,6 +51,8 @@ $string['enablesectionredirect_help'] = 'Envia quem abre um curso vinculado por 
 
 Nada acontece enquanto "Ativar redirecionamentos" estiver desligado na administração do site.';
 $string['existingmappings'] = 'Regras de coorte existentes';
+$string['hiddencohort'] = 'Uma coorte que você não pode ver';
+$string['hiddencourse'] = 'Um curso que você não pode ver (ID {$a})';
 $string['homeurl'] = 'Página inicial';
 $string['homeurl_help'] = 'Uma página deste site que substitui a página inicial do site para os membros da coorte: o logotipo, o link "Página inicial" e o endereço do site levam até ela.
 
@@ -86,3 +90,4 @@ $string['rulepriority'] = 'Prioridade das regras';
 $string['rulepriority_desc'] = 'Para um usuário em várias destas coortes, cada valor vem da primeira regra desta lista que o define; assim, uma coorte pode fornecer o destino após o login e outra a página inicial.';
 $string['sectionnumber'] = 'Seção {$a}';
 $string['sectionoption'] = '{$a->name} (seção {$a->number})';
+$string['subcoursemissing'] = 'A atividade Subcurso (mod_subcourse) não está instalada, então nenhum curso vincula outro.';

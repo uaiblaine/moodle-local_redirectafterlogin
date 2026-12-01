@@ -1,2 +1,2 @@
 # Follow a mapping after its subcourse activity is gone.
-s{\n                   AND EXISTS \(SELECT 1\n                                 FROM \{subcourse\} s\n                                WHERE s\.course = m\.courseid\n                                  AND s\.refcourse = m\.subcourseid\)}{}s;
+s~(\[\$live, \$params\] = self::live_link_sql\('m\.courseid', 'm\.subcourseid'\);\n        \$sql = "SELECT m\.id, m\.sectionnum)~[\$live, \$params] = ["1 = 1", []];\n        \$sql = "SELECT m.id, m.sectionnum~s;

@@ -119,6 +119,10 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
             $sortorder = 0;
             foreach ($legacy as $cohortid => $url) {
                 $cohortid = (int) $cohortid;
+                // A value the column cannot hold would stop the upgrade; skip it.
+                if (!is_string($url) || core_text::strlen($url) > 1333) {
+                    continue;
+                }
                 if ($cohortid <= 0 || $DB->record_exists('local_redirectafterlogin_coh', ['cohortid' => $cohortid])) {
                     continue;
                 }
@@ -134,6 +138,26 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
         }
 
         upgrade_plugin_savepoint(true, 2026091001, 'local', 'redirectafterlogin');
+    }
+
+    if ($oldversion < 2026120102) {
+        // Section mappings that no live subcourse activity backs any more (the activity was
+        // deleted or repointed before the plugin started removing them) would apply again if an
+        // activity linked the course anew. Inlined from section_redirect::forget_unlinked().
+        $moduleid = $DB->get_field('modules', 'id', ['name' => 'subcourse']);
+        if (!$moduleid || !$dbman->table_exists('subcourse')) {
+            $DB->delete_records('local_redirectafterlogin_map');
+        } else {
+            $DB->delete_records_select('local_redirectafterlogin_map', "NOT EXISTS (
+                SELECT 1
+                  FROM {subcourse} ls
+                  JOIN {course_modules} lcm ON lcm.instance = ls.id
+                                           AND lcm.module = :moduleid
+                                           AND lcm.deletioninprogress = 0
+                 WHERE ls.course = {local_redirectafterlogin_map}.courseid
+                   AND ls.refcourse = {local_redirectafterlogin_map}.subcourseid)", ['moduleid' => $moduleid]);
+        }
+        upgrade_plugin_savepoint(true, 2026120102, 'local', 'redirectafterlogin');
     }
 
     return true;

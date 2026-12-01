@@ -1,5 +1,43 @@
 # Changelog
 
+## [2026120102] - 2026-12-01 (fork 1.2.0+uai.2)
+
+External security review, second round.
+
+### Fixed
+
+- SEC-01: the switch "Open linked courses at a section" changes only for a user who may map
+  every linked course the parent has a mapping for (the form freezes it otherwise), and `save()`
+  checks the parent itself. Deleting a subcourse activity deletes the mapping it backed, so a new
+  activity linking the same course does not revive it; so does pointing the activity at another
+  course, and an upgrade step removes the mappings left by earlier deletions. Activities in the
+  recycle bin link nothing.
+- SEC-02: "Redirect administrators" is on the settings page of site administrators only, so a
+  manager cannot subject administrators to redirects.
+- SEC-03: home page loops through `course/view.php?name=`/`idnumber=` of the site course and
+  through slash arguments (`/my/courses.php/x`) are refused; the write layer drops a looping home
+  page as well as the form.
+- SEC-04: system cohorts are listed only to holders of `moodle/cohort:view` or `:manage` at system
+  level; rules of cohorts hidden from the user are shown masked and cannot be edited, deleted or
+  swapped with.
+- SEC-05: `?nohomeredirect` is read on the front page only; the home page override is skipped on
+  AJAX and web service requests.
+- SEC-06: `course_settings.php` logs in before looking up the course, refuses where mod_subcourse
+  is missing, masks the names of linked courses the user cannot list, and offers hidden sections
+  only to holders of `moodle/course:viewhiddensections`.
+- SEC-07: a guest login gets no login destination.
+- SEC-08: reordering cohort rules and saving the linked course sections are written to the config
+  log (`cohortrule_order`, `sectionredirect_<course id>`).
+- SEC-09: a URL that core's cleaning changes is refused instead of returned as it came.
+- SEC-10: the 2026091001 migration skips legacy values the column cannot hold; a `sectionid`
+  link to a course page is followed; two new rules for one cohort are refused in the form.
+
+Refuted, with the reason in the pull request: renaming the admin directory (`$CFG->admin` is
+deprecated on 5.x and moodle-cs refuses it), pinning the fleet's own workflow by SHA (no secret),
+`MOODLE_INTERNAL` in function-only files (the fleet sniff forbids it), double escaping of cohort
+names in the select (QuickForm prints option text as given), and the observer on CLI (an
+in-memory `$CFG` change there has no effect).
+
 ## [2026120100] - 2026-12-01 (fork 1.2.0+uai.1)
 
 First release of the uaiblaine fork, branch `MOODLE_503_STABLE`. `main` keeps mirroring upstream.

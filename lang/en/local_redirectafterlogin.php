@@ -35,9 +35,11 @@ $string['applytoall_label_help'] = 'Saves the settings and sends visitors of eve
 **Example:** choose "Section 1" and click "Apply to all" to open the first section of every linked course.';
 $string['cachedef_cohortrules'] = 'Login destination and home page that apply to each user';
 $string['cannotmapcourse'] = 'Only people who can edit this course may change where it opens.';
+$string['cannotswitch'] = 'Only people who can edit every linked course mapped here may turn this on or off.';
 $string['cohortredirectmappings'] = 'Cohort rules';
 $string['coursesectionrules'] = 'Linked course sections';
 $string['deleterule_confirm'] = 'Delete the rule of the cohort "{$a}"? Its members will follow the site-wide setting from their next login.';
+$string['duplicatecohort'] = 'This cohort is already chosen in another new rule.';
 $string['enableplugin'] = 'Enable redirects';
 $string['enableplugin_desc'] = 'Turns every redirect of the plugin on or off: the login destination, the cohort home pages and the linked course sections. When off, the settings and rules are kept and nothing is redirected.';
 $string['enablesectionredirect'] = 'Open linked courses at a section';
@@ -50,6 +52,8 @@ $string['enablesectionredirect_help'] = 'Sends people who open a course linked b
 
 Nothing happens while "Enable redirects" is off in the site administration.';
 $string['existingmappings'] = 'Existing cohort rules';
+$string['hiddencohort'] = 'A cohort you cannot see';
+$string['hiddencourse'] = 'A course you cannot see (ID {$a})';
 $string['homeurl'] = 'Home page';
 $string['homeurl_help'] = 'A page of this site that replaces the site home page for members of the cohort: the logo, the "Home" link and the site address lead there.
 
@@ -87,3 +91,4 @@ $string['rulepriority'] = 'Rule priority';
 $string['rulepriority_desc'] = 'For a user in several of these cohorts, each value comes from the first rule in this list that sets it, so one cohort can supply the login destination and another the home page.';
 $string['sectionnumber'] = 'Section {$a}';
 $string['sectionoption'] = '{$a->name} (section {$a->number})';
+$string['subcoursemissing'] = 'The Subcourse activity (mod_subcourse) is not installed, so no course links another.';

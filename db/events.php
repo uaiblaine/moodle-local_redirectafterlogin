@@ -65,6 +65,14 @@ $observers = [
         'callback' => '\local_redirectafterlogin\observer::user_deleted',
     ],
     [
+        'eventname' => '\core\event\course_module_deleted',
+        'callback' => '\local_redirectafterlogin\observer::course_module_deleted',
+    ],
+    [
+        'eventname' => '\core\event\course_module_updated',
+        'callback' => '\local_redirectafterlogin\observer::course_module_updated',
+    ],
+    [
         'eventname' => '\core\event\course_deleted',
         'callback' => '\local_redirectafterlogin\observer::course_deleted',
     ],

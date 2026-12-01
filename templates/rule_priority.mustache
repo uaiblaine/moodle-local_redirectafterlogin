@@ -26,7 +26,8 @@
     * sesskey - The session key.
     * showhelp - Whether the order matters, which it does from two rules.
     * rules - The rules: id, cohort (formatted name), loginurl and homeurl (plain text, may be
-      empty), canmoveup, canmovedown, deleteurl.
+      empty), editable (false for a rule of a cohort hidden from the user, shown without its
+      URLs or actions), canmoveup, canmovedown, deleteurl.
 
     Example context (json):
     {
@@ -39,6 +40,7 @@
                 "cohort": "Teachers",
                 "loginurl": "/my/courses.php",
                 "homeurl": "/course/index.php?categoryid=2",
+                "editable": true,
                 "canmoveup": false,
                 "canmovedown": true,
                 "deleteurl": "https://example.com/local/redirectafterlogin/mapping.php?action=delete&ruleid=4"
@@ -48,6 +50,7 @@
                 "cohort": "Students",
                 "loginurl": "",
                 "homeurl": "/course/view.php?id=12",
+                "editable": true,
                 "canmoveup": true,
                 "canmovedown": false,
                 "deleteurl": "https://example.com/local/redirectafterlogin/mapping.php?action=delete&ruleid=7"
@@ -96,9 +99,11 @@
                                 </button>
                             </form>
                         {{/canmovedown}}
-                        <a href="{{deleteurl}}" class="btn btn-link p-0" aria-label="{{#str}} delete {{/str}}">
-                            {{#pix}} t/delete, core, {{#str}} delete {{/str}} {{/pix}}
-                        </a>
+                        {{#editable}}
+                            <a href="{{deleteurl}}" class="btn btn-link p-0" aria-label="{{#str}} delete {{/str}}">
+                                {{#pix}} t/delete, core, {{#str}} delete {{/str}} {{/pix}}
+                            </a>
+                        {{/editable}}
                     </td>
                 </tr>
             {{/rules}}

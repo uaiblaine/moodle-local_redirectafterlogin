@@ -52,7 +52,8 @@ final class hook_callbacks {
     public static function after_config(after_config $hook): void {
         global $CFG, $SCRIPT;
 
-        if (CLI_SCRIPT || during_initial_install() || !empty($CFG->upgraderunning)) {
+        // AJAX and web service requests render no home link and save no setting.
+        if (CLI_SCRIPT || AJAX_SCRIPT || WS_SERVER || during_initial_install() || !empty($CFG->upgraderunning)) {
             return;
         }
         self::apply_home_page((string) $SCRIPT);
@@ -78,8 +79,9 @@ final class hook_callbacks {
         }
 
         // The way back to the site home page: 1 suspends the cohort home page for the session,
-        // 0 restores it.
-        $escape = optional_param(rules::ESCAPEPARAM, -1, PARAM_INT);
+        // 0 restores it. Read on the front page only, the page the escape is for, so a link or an
+        // embedded resource elsewhere cannot flip it.
+        $escape = self::is_front_page($script) ? optional_param(rules::ESCAPEPARAM, -1, PARAM_INT) : -1;
         if ($escape !== -1) {
             $SESSION->{rules::ESCAPEFLAG} = ($escape !== 0);
         }
@@ -90,6 +92,16 @@ final class hook_callbacks {
         if ($homeurl = rules::get_home_url((int) $USER->id)) {
             $CFG->defaulthomepage = $homeurl;
         }
+    }
+
+    /**
+     * Whether the script is the site front page, index.php.
+     *
+     * @param string $script Root-relative script path.
+     * @return bool
+     */
+    private static function is_front_page(string $script): bool {
+        return $script === '/index.php' || $script === '/';
     }
 
     /**
@@ -109,7 +121,8 @@ final class hook_callbacks {
         if (!$PAGE->url->compare(new \moodle_url('/course/view.php'), URL_MATCH_BASE)) {
             return;
         }
-        if (optional_param('section', null, PARAM_INT) !== null) {
+        // The course page puts the section into its URL whether it came as section or sectionid.
+        if ($PAGE->url->get_param('section') !== null || optional_param('sectionid', 0, PARAM_INT)) {
             return;
         }
         if (!get_config('local_redirectafterlogin', 'enableplugin') || $PAGE->context->contextlevel != CONTEXT_COURSE) {

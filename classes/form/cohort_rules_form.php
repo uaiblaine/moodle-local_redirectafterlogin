@@ -159,6 +159,19 @@ class cohort_rules_form extends \moodleform {
                 $errors[$element] = $error;
             }
         }
+
+        // Two new rows naming one cohort: only the first would be stored.
+        $seen = [];
+        foreach ((array) ($data['cohortid'] ?? []) as $index => $cohortid) {
+            $urls = trim((string) ($data['loginurl'][$index] ?? '')) . trim((string) ($data['homeurl'][$index] ?? ''));
+            if ($urls === '') {
+                continue;
+            }
+            if (isset($seen[$cohortid])) {
+                $errors["cohortid[{$index}]"] = get_string('duplicatecohort', 'local_redirectafterlogin');
+            }
+            $seen[$cohortid] = true;
+        }
         return $errors;
     }
 }

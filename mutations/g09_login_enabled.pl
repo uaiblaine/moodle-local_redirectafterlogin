@@ -1,2 +1,2 @@
 # Redirect logins while the plugin is disabled.
-s{(public static function user_loggedin.*?)if \(!get_config\('local_redirectafterlogin', 'enableplugin'\)\)}{$1if (false)}s;
+s~if \(!get_config\('local_redirectafterlogin', 'enableplugin'\) \|\| \$userid <= 0~if (\$userid <= 0~s;

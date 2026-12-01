@@ -30,7 +30,6 @@ use local_redirectafterlogin\rules;
 
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
-require_once($CFG->dirroot . '/cohort/lib.php');
 
 // Requires login and local/redirectafterlogin:manage, the capability settings.php gives the page.
 admin_externalpage_setup('local_redirectafterlogin_mapping');
@@ -38,16 +37,17 @@ admin_externalpage_setup('local_redirectafterlogin_mapping');
 $pageurl = new moodle_url('/local/redirectafterlogin/mapping.php');
 $action = optional_param('action', '', PARAM_ALPHA);
 $ruleid = optional_param('ruleid', 0, PARAM_INT);
+$cohorts = cohort_rules::visible_cohorts();
 
 if ($action !== '') {
     $rule = $DB->get_record(rules::TABLE, ['id' => $ruleid], '*', MUST_EXIST);
+    if (!cohort_rules::can_edit($rule, $cohorts)) {
+        throw new moodle_exception('nopermissions', 'error', '', get_string('cohortredirectmappings', 'local_redirectafterlogin'));
+    }
 
     if ($action === 'delete' && !optional_param('confirm', 0, PARAM_BOOL)) {
         // The link only opens this question; the deletion is a POST carrying the session key.
-        $cohort = $DB->get_record('cohort', ['id' => $rule->cohortid]);
-        $name = $cohort
-            ? format_string($cohort->name, true, ['context' => context::instance_by_id($cohort->contextid)])
-            : get_string('missingcohort', 'local_redirectafterlogin', (int) $rule->cohortid);
+        $name = $cohorts[$rule->cohortid] ?? get_string('missingcohort', 'local_redirectafterlogin', (int) $rule->cohortid);
         echo $OUTPUT->header();
         echo $OUTPUT->confirm(
             get_string('deleterule_confirm', 'local_redirectafterlogin', $name),
@@ -76,11 +76,10 @@ if ($action !== '') {
     redirect($pageurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
-$cohorts = [];
-foreach (cohort_get_all_cohorts(0, 0)['cohorts'] as $cohort) {
-    $cohorts[$cohort->id] = format_string($cohort->name, true, ['context' => context::instance_by_id($cohort->contextid)]);
-}
-$existing = rules::get_all();
+// Rules of cohorts hidden from the user keep their place in the priority order but are neither
+// shown by name nor editable here.
+$allrules = rules::get_all();
+$existing = array_filter($allrules, fn($rule) => cohort_rules::can_edit($rule, $cohorts));
 $mform = new cohort_rules_form($pageurl, ['rules' => $existing, 'cohorts' => $cohorts]);
 
 if ($mform->is_cancelled()) {
@@ -93,7 +92,7 @@ if ($mform->is_cancelled()) {
             $data->{cohort_rules_form::field_name('homeurl', (int) $rule->id)} ?? null
         );
     }
-    $available = cohort_rules_form::available_cohorts($cohorts, $existing);
+    $available = cohort_rules_form::available_cohorts($cohorts, $allrules);
     foreach ((array) ($data->cohortid ?? []) as $index => $cohortid) {
         if (isset($available[$cohortid])) {
             cohort_rules::add((int) $cohortid, $data->loginurl[$index] ?? null, $data->homeurl[$index] ?? null);
@@ -105,7 +104,7 @@ if ($mform->is_cancelled()) {
 echo $OUTPUT->header();
 echo $OUTPUT->notification(get_string('mappinghelp', 'local_redirectafterlogin'), \core\output\notification::NOTIFY_INFO, false);
 $mform->display();
-if ($existing) {
-    echo $OUTPUT->render(new rule_priority($existing, $cohorts, $pageurl));
+if ($allrules) {
+    echo $OUTPUT->render(new rule_priority($allrules, $cohorts, $pageurl, array_keys($existing)));
 }
 echo $OUTPUT->footer();

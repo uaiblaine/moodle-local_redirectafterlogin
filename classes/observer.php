@@ -52,10 +52,11 @@ final class observer {
     public static function user_loggedin(\core\event\user_loggedin $event): void {
         global $CFG, $SESSION;
 
-        if (!get_config('local_redirectafterlogin', 'enableplugin')) {
+        $userid = (int) $event->objectid;
+        // Core's complete_user_login() triggers the event for the guest too, before its guest return.
+        if (!get_config('local_redirectafterlogin', 'enableplugin') || $userid <= 0 || isguestuser($userid)) {
             return;
         }
-        $userid = (int) $event->objectid;
 
         // Cohort membership may have changed in a way no event reported since the last visit.
         rules::purge_user($userid);
@@ -130,6 +131,31 @@ final class observer {
      */
     public static function user_deleted(\core\event\user_deleted $event): void {
         rules::purge_user((int) $event->objectid);
+    }
+
+    /**
+     * Remove the mappings a deleted subcourse activity backed.
+     *
+     * @param \core\event\course_module_deleted $event
+     * @return void
+     */
+    public static function course_module_deleted(\core\event\course_module_deleted $event): void {
+        if (($event->other['modulename'] ?? '') === 'subcourse') {
+            section_redirect::forget_unlinked((int) $event->courseid);
+        }
+    }
+
+    /**
+     * Remove the mappings an edited subcourse activity no longer backs (its linked course can be
+     * changed in its settings).
+     *
+     * @param \core\event\course_module_updated $event
+     * @return void
+     */
+    public static function course_module_updated(\core\event\course_module_updated $event): void {
+        if (($event->other['modulename'] ?? '') === 'subcourse') {
+            section_redirect::forget_unlinked((int) $event->courseid);
+        }
     }
 
     /**
