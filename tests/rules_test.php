@@ -463,4 +463,14 @@ final class rules_test extends \advanced_testcase {
         $this->assertTrue(rules::redirects_home('/course/view.php?name=' . rawurlencode('<b>' . $site->shortname . '</b>')));
         $this->assertFalse(rules::redirects_home('/course/view.php?name[]=x&id=2'));
     }
+
+    /**
+     * An id sent as an array to course/section.php is not a course section, and raises nothing.
+     *
+     * @return void
+     */
+    public function test_redirects_home_ignores_an_array_section_id(): void {
+        $this->assertFalse(rules::redirects_home('/course/section.php?id[]=1'));
+        $this->assertFalse(rules::redirects_home('/course/section.php?id=0'));
+    }
 }

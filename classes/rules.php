@@ -302,7 +302,7 @@ final class rules {
             '/my', '/my/index.php' => isset($CFG->enabledashboard) && empty($CFG->enabledashboard),
             '/my/courses.php' => isset($CFG->enablemycourses) && empty($CFG->enablemycourses),
             '/course/view.php' => self::view_course_id($query) == SITEID,
-            '/course/section.php' => !empty($query['id'])
+            '/course/section.php' => is_string($query['id'] ?? null) && (int) $query['id'] > 0
                 && $DB->get_field('course_sections', 'course', ['id' => (int) $query['id']]) == SITEID,
             default => false,
         };
