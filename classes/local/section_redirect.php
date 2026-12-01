@@ -152,6 +152,10 @@ final class section_redirect {
         if (!self::can_edit_course($parentid)) {
             return false;
         }
+        // Without mod_subcourse no mapping applies, and {subcourse} may not exist.
+        if (!self::subcourse_installed()) {
+            return true;
+        }
         // Only the mappings that can apply: a row for a deleted course or an activity in the
         // recycle bin applies to nobody, and save() removes it before it asks.
         [$live, $params] = self::live_link_sql('m.courseid', 'm.subcourseid');

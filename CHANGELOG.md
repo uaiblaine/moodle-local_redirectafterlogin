@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Two follow-ups of the third review, with no security effect: the loop check of
+  `/course/section.php` ignores an `id` sent as an array, as `course/view.php`'s already did; and
+  `section_redirect::can_switch()` does not query `{subcourse}` when mod_subcourse is not
+  installed, like `linked_courses()` and `forget_unlinked()`.
+
 ## [2026120103] - 2026-12-01 (fork 1.2.0+uai.3)
 
 External security review, third round (revalidation of 2026120102).
