@@ -1,5 +1,23 @@
 # Changelog
 
+## [2026120103] - 2026-12-01 (fork 1.2.0+uai.3)
+
+External security review, third round (revalidation of 2026120102).
+
+### Fixed
+
+- NEW-01: a teacher whose enrolment in a linked course is suspended or ended, in a course open to
+  password-less guest access, could still map it: `can_access_course()` grants temporary guest
+  access there. `section_redirect::can_edit_course()` now asks `is_viewing()` or an active
+  enrolment, and the course's visibility.
+- NEW-02: `can_switch()` counts only the mappings that can apply (a live activity, an existing
+  course): an activity in the recycle bin no longer freezes the switch, and a row naming a
+  deleted course no longer breaks the page.
+- NEW-03: `cohort_rules::move()` checks the moved rule as well as its neighbour.
+- NEW-04: the help and README say `?nohomeredirect` works on the front page only; the name of a
+  linked course in a hidden category is masked; a rule the user may not change is exported
+  without its id and delete link; `course/view.php?id=` arrays are ignored.
+
 ## [2026120102] - 2026-12-01 (fork 1.2.0+uai.2)
 
 External security review, second round.

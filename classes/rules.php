@@ -328,7 +328,7 @@ final class rules {
         if (!empty($idnumber)) {
             return (int) $DB->get_field('course', 'id', ['idnumber' => $idnumber], IGNORE_MULTIPLE);
         }
-        return (int) $param('id', PARAM_INT);
+        return (int) ($param('id', PARAM_INT) ?: 0);
     }
 
     /**

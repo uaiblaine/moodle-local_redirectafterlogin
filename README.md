@@ -52,8 +52,8 @@ Site administration > Plugins > Local plugins > Cohort rules. Each cohort may ha
   is refused, because it would redirect to itself.
 
 A user in several cohorts gets each value from the first rule in the priority list that sets it.
-Appending `?nohomeredirect=1` to any address of the site suspends the cohort home page for the
-rest of the session; `?nohomeredirect=0` restores it.
+Opening the site front page as `/?nohomeredirect=1` suspends the cohort home page for the rest of
+the session; `/?nohomeredirect=0` restores it. The parameter is read on the front page only.
 
 Every URL must be a page of this site, entered as a path (`/course/view.php?id=12`) or as a full
 address on this site. Off-site addresses are refused when typed and ignored when found in the

@@ -87,4 +87,27 @@ final class rule_priority_test extends \advanced_testcase {
         $this->assertStringNotContainsString('&amp;amp;', $html);
         $this->assertStringNotContainsString('&amp;lt;', $html);
     }
+
+    /**
+     * A rule the user may not change is exported without its id, URLs or delete link.
+     *
+     * @return void
+     */
+    public function test_hidden_rule_is_exported_without_handles(): void {
+        global $PAGE;
+        $rules = [
+            (object) ['id' => 4, 'cohortid' => 40, 'loginurl' => '/secret/', 'homeurl' => null, 'sortorder' => 0],
+            (object) ['id' => 5, 'cohortid' => 50, 'loginurl' => '/my/', 'homeurl' => null, 'sortorder' => 1],
+        ];
+        $page = new \moodle_url('/local/redirectafterlogin/mapping.php');
+        $data = (new \local_redirectafterlogin\output\rule_priority($rules, [50 => 'Visible'], $page, [5]))
+            ->export_for_template($PAGE->get_renderer('core'));
+
+        $this->assertArrayNotHasKey('id', $data['rules'][0]);
+        $this->assertArrayNotHasKey('deleteurl', $data['rules'][0]);
+        $this->assertSame('', $data['rules'][0]['loginurl']);
+        $this->assertSame(5, $data['rules'][1]['id']);
+        $this->assertArrayHasKey('deleteurl', $data['rules'][1]);
+        $this->assertFalse($data['rules'][1]['canmoveup']);
+    }
 }

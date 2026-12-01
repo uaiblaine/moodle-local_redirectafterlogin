@@ -69,8 +69,12 @@ mapping.php, course_settings.php   thin entry scripts
 - The home page works by setting `$CFG->defaulthomepage` to a path in memory: core's
   `get_home_page()` then reports `HOMEPAGE_URL` (lib/moodlelib.php `get_default_home_page_url()`,
   same test as `rules::normalise_local_url()`). `index.php` redirects `HOMEPAGE_URL` whatever its
-  parameters, so every spelling of the front page is refused as a home page, and `?nohomeredirect=1`
-  is the only way back to the front page.
+  parameters, so every spelling of the front page is refused as a home page, and `/?nohomeredirect=1`
+  is the only way back to the front page. The parameter is read on the front page only (SEC-05):
+  read anywhere, a link or an embedded image could flip it by GET.
+- `can_edit_course()` never uses `can_access_course()`: in a course open to guests it grants temporary
+  guest access and readmits a teacher whose enrolment is suspended (NEW-01). Use `is_viewing()` or
+  `is_enrolled(..., true)`.
 - Never override on `/admin/` pages: admin/classes/setting.php reads `$CFG->defaulthomepage` to show
   and save the site setting.
 - Core's login page drops a `wantsurl` that does not start with `$CFG->wwwroot`

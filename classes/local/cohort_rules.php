@@ -149,16 +149,18 @@ final class cohort_rules {
      *
      * @param int $ruleid
      * @param int $direction -1 to move up (higher priority), 1 to move down.
+     * @param array|null $visible The result of {@see self::visible_cohorts()}, when already at hand.
      * @return void
      */
-    public static function move(int $ruleid, int $direction): void {
+    public static function move(int $ruleid, int $direction, ?array $visible = null): void {
         $ordered = array_values(rules::get_all());
         foreach ($ordered as $position => $rule) {
             if ((int) $rule->id !== $ruleid) {
                 continue;
             }
             $other = $position + ($direction < 0 ? -1 : 1);
-            if (isset($ordered[$other]) && self::can_edit($ordered[$other])) {
+            $visible ??= self::visible_cohorts();
+            if (isset($ordered[$other]) && self::can_edit($rule, $visible) && self::can_edit($ordered[$other], $visible)) {
                 $before = self::order($ordered);
                 [$ordered[$position], $ordered[$other]] = [$ordered[$other], $ordered[$position]];
                 self::resequence($ordered);

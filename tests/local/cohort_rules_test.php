@@ -296,4 +296,36 @@ final class cohort_rules_test extends \advanced_testcase {
         cohort_rules::move((int) $rulevis, -1);
         $this->assertSame(1, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulesys]));
     }
+
+    /**
+     * A rule the user may not edit is not moved, even next to one they may edit.
+     *
+     * @return void
+     */
+    public function test_move_refuses_a_rule_the_user_may_not_edit(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $categorycontext = \context_coursecat::instance($generator->create_category()->id);
+        $visible = $generator->create_cohort(['contextid' => $categorycontext->id]);
+        $hidden = $generator->create_cohort();
+        $rulevis = cohort_rules::add((int) $visible->id, '/my/', null);
+        $rulehid = cohort_rules::add((int) $hidden->id, '/my/', null);
+
+        $user = $generator->create_user();
+        $roleid = $generator->create_role();
+        assign_capability('local/redirectafterlogin:manage', CAP_ALLOW, $roleid, \context_system::instance());
+        assign_capability('moodle/cohort:view', CAP_ALLOW, $roleid, $categorycontext);
+        role_assign($roleid, $user->id, \context_system::instance());
+        $this->setUser($user);
+
+        cohort_rules::move((int) $rulehid, -1);
+        $this->assertSame(1, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulehid]));
+
+        // Control: an administrator may move it.
+        $this->setAdminUser();
+        cohort_rules::move((int) $rulehid, -1);
+        $this->assertSame(0, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulehid]));
+        $this->assertSame(1, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulevis]));
+    }
 }

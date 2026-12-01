@@ -62,7 +62,7 @@ $string['homeurl_help'] = 'Uma página deste site que substitui a página inicia
 
 **Exemplo:** /course/view.php?id=12
 
-Acrescentar ?nohomeredirect=1 a qualquer endereço do site suspende esta página inicial pelo resto da sessão; ?nohomeredirect=0 a restaura.';
+Abrir a página de abertura do site com ?nohomeredirect=1 (por exemplo /?nohomeredirect=1) suspende esta página inicial pelo resto da sessão; /?nohomeredirect=0 a restaura. O parâmetro só é lido na página de abertura.';
 $string['homeurlloop'] = 'A página inicial não pode ser a página de abertura do site nem uma página que leve de volta a ela (o curso do site, ou o Painel ou "Meus cursos" enquanto desativados): redirecionaria para si mesma.';
 $string['includeadmin'] = 'Redirecionar administradores';
 $string['includeadmin_desc'] = 'Desligado, os administradores do site nunca são redirecionados: ficam com a página que pediram, a página inicial do site e as páginas dos cursos.';

@@ -101,17 +101,26 @@ final class section_redirect {
     }
 
     /**
-     * Whether the current user may edit a course and enter it.
+     * Whether the current user may edit a course and enter it as staff.
      *
-     * A role outlives a suspended or ended enrolment, so an active way into the course (active
-     * enrolment, or a course:view holder such as a manager) is asked besides the capability.
+     * A role outlives a suspended or ended enrolment, so an active way into the course is asked
+     * besides the capability: an active enrolment, or moodle/course:view (a manager, an
+     * administrator). Not can_access_course(): for a user without an active enrolment it grants
+     * temporary guest access (lib/accesslib.php, try_guestaccess()) in a course open to guests,
+     * which would readmit a suspended teacher.
      *
      * @param int $courseid
      * @return bool
      */
     public static function can_edit_course(int $courseid): bool {
-        return has_capability('moodle/course:update', \context_course::instance($courseid))
-            && can_access_course(get_course($courseid), null, '', true);
+        $context = \context_course::instance($courseid);
+        if (!has_capability('moodle/course:update', $context)) {
+            return false;
+        }
+        if (!get_course($courseid)->visible && !has_capability('moodle/course:viewhiddencourses', $context)) {
+            return false;
+        }
+        return is_viewing($context) || is_enrolled($context, null, '', true);
     }
 
     /**
@@ -143,7 +152,15 @@ final class section_redirect {
         if (!self::can_edit_course($parentid)) {
             return false;
         }
-        foreach ($DB->get_fieldset_select(self::MAPTABLE, 'subcourseid', 'courseid = ?', [$parentid]) as $linkedid) {
+        // Only the mappings that can apply: a row for a deleted course or an activity in the
+        // recycle bin applies to nobody, and save() removes it before it asks.
+        [$live, $params] = self::live_link_sql('m.courseid', 'm.subcourseid');
+        $sql = "SELECT m.subcourseid
+                  FROM {" . self::MAPTABLE . "} m
+                  JOIN {course} c ON c.id = m.subcourseid
+                 WHERE m.courseid = :parentid
+                   AND $live";
+        foreach ($DB->get_fieldset_sql($sql, $params + ['parentid' => $parentid]) as $linkedid) {
             if (!self::can_map($parentid, (int) $linkedid)) {
                 return false;
             }

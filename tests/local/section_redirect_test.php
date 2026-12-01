@@ -445,4 +445,68 @@ final class section_redirect_test extends \advanced_testcase {
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
         $this->assertSame(0, (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parent->id]));
     }
+
+    /**
+     * A suspended teacher of a linked course open to guests is not readmitted by guest access.
+     *
+     * can_access_course() would grant temporary guest access there and answer true.
+     *
+     * @return void
+     */
+    public function test_guest_access_does_not_readmit_a_suspended_teacher(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $parent = $generator->create_course();
+        $linked = $generator->create_course(['numsections' => 4]);
+        $generator->create_module('subcourse', ['course' => $parent->id, 'refcourse' => $linked->id]);
+        $DB->set_field('enrol', 'status', ENROL_INSTANCE_ENABLED, ['courseid' => $linked->id, 'enrol' => 'guest']);
+        $DB->set_field('enrol', 'password', '', ['courseid' => $linked->id, 'enrol' => 'guest']);
+        $user = $generator->create_and_enrol($parent, 'editingteacher');
+        $generator->enrol_user($user->id, $linked->id, 'editingteacher', 'manual', 0, 0, ENROL_USER_SUSPENDED);
+        $this->setUser($user);
+
+        // The convenient facts: the capability, and core's access check through guest access.
+        $this->assertTrue(has_capability('moodle/course:update', \context_course::instance($linked->id)));
+        $this->assertTrue(can_access_course(get_course($linked->id), null, '', true));
+
+        $this->assertFalse(section_redirect::can_edit_course((int) $linked->id));
+        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
+
+        // Control: an active enrolment again, and the mapping is written.
+        $instance = $DB->get_record('enrol', ['courseid' => $linked->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->update_user_enrol($instance, $user->id, ENROL_USER_ACTIVE);
+        $this->assertTrue(section_redirect::can_edit_course((int) $linked->id));
+        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        $this->assertSame(1, $DB->count_records(section_redirect::MAPTABLE));
+    }
+
+    /**
+     * can_switch() asks only about mappings that can apply: neither an activity in the recycle bin
+     * nor a row naming a deleted course blocks the switch or breaks the page.
+     *
+     * @return void
+     */
+    public function test_switch_ignores_mappings_that_cannot_apply(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$parent, , $instance] = $this->linked_pair();
+        $teacher = $this->getDataGenerator()->create_and_enrol($parent, 'editingteacher');
+        $this->setUser($teacher);
+        $this->assertFalse(section_redirect::can_switch((int) $parent->id));
+
+        // The activity goes to the recycle bin: its mapping no longer counts.
+        $DB->set_field('course_modules', 'deletioninprogress', 1, ['id' => $instance->cmid]);
+        $this->assertTrue(section_redirect::can_switch((int) $parent->id));
+
+        // A course removed from {course} without its deletion path (the observer never ran) while
+        // a live activity still links it: its row neither counts nor throws.
+        $DB->set_field('course_modules', 'deletioninprogress', 0, ['id' => $instance->cmid]);
+        $this->assertFalse(section_redirect::can_switch((int) $parent->id));
+        $linkedid = $DB->get_field(section_redirect::MAPTABLE, 'subcourseid', ['courseid' => $parent->id]);
+        $DB->delete_records('course', ['id' => $linkedid]);
+        \core\context_helper::reset_caches();
+        $this->assertTrue(section_redirect::can_switch((int) $parent->id));
+    }
 }
