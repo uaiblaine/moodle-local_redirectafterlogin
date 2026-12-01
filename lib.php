@@ -15,45 +15,36 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Version information.
- *
- * Redirect After Login - This Moodle plugin allows administrators to define custom redirection behavior after user login.
-                          It supports both global redirects and cohort-based redirects,
-                          giving you fine-grained control over post-login navigation
+ * Callbacks of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_redirectafterlogin\local\section_redirect;
 
 /**
- * Legacy entry point for Moodle versions without the hook API.
+ * Add the section redirect settings to the course administration menu.
  *
- * From Moodle 4.3 the after_config hook in db/hooks.php supersedes this, and core skips this
- * function whenever the plugin declares that hook, so the two never both fire.
+ * Only where mod_subcourse is installed, since without it no course links another.
+ *
+ * @param settings_navigation $settingsnav
+ * @param context $context
+ * @return void
  */
-function local_redirectafterlogin_after_config() {
-    \local_redirectafterlogin\hook_callbacks::after_config();
-}
-
-function local_redirectafterlogin_extend_settings_navigation(settings_navigation $settingsnav, context $context) {
-    if ($context->contextlevel !== CONTEXT_COURSE) {
+function local_redirectafterlogin_extend_settings_navigation(settings_navigation $settingsnav, context $context): void {
+    if ($context->contextlevel != CONTEXT_COURSE || $context->instanceid == SITEID) {
         return;
     }
-
-    if (!has_capability('moodle/course:update', $context)) {
+    if (!section_redirect::subcourse_installed() || !has_capability('moodle/course:update', $context)) {
         return;
     }
-
-    $courseid = $context->instanceid;
-    $coursenode = $settingsnav->find('courseadmin', navigation_node::TYPE_COURSE);
-    if ($coursenode) {
-        $url = new moodle_url('/local/redirectafterlogin/course_settings.php', ['id' => $courseid]);
+    if ($coursenode = $settingsnav->find('courseadmin', navigation_node::TYPE_COURSE)) {
         $coursenode->add(
             get_string('coursesectionrules', 'local_redirectafterlogin'),
-            $url,
+            new moodle_url('/local/redirectafterlogin/course_settings.php', ['id' => $context->instanceid]),
             navigation_node::TYPE_SETTING,
             null,
             'local_redirectafterlogin_course',

@@ -15,23 +15,23 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Hook callbacks for local_redirectafterlogin.
+ * Hook callbacks of local_redirectafterlogin.
  *
  * @package     local_redirectafterlogin
- * @copyright   Samar Al Khalil <155988552+Sam-elearning@users.noreply.github.com> (Coder)
- * @copyright   2025 E-learning Touch' <contact@elearningtouch.com> (Maintainer)
- * @license     https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @copyright   2025 E-learning Touch' <contact@elearningtouch.com>
+ * @copyright   2026 Anderson Blaine
+ * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $callbacks = [
     [
-        'hook' => core\hook\output\before_http_headers::class,
-        'callback' => \local_redirectafterlogin\hook_callbacks::class . '::before_http_headers',
+        'hook' => \core\hook\after_config::class,
+        'callback' => [\local_redirectafterlogin\hook_callbacks::class, 'after_config'],
     ],
     [
-        'hook' => core\hook\after_config::class,
-        'callback' => \local_redirectafterlogin\hook_callbacks::class . '::after_config',
+        'hook' => \core\hook\output\before_http_headers::class,
+        'callback' => [\local_redirectafterlogin\hook_callbacks::class, 'before_http_headers'],
     ],
 ];
