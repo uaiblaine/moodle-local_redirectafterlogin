@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
+  repository: many sites install straight from GitHub. The package for the Moodle plugins
+  directory stays English-only and is built apart.
+
 ### Fixed
 
 - Two follow-ups of the third review, with no security effect: the loop check of
