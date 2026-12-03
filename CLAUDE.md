@@ -26,8 +26,8 @@ no personal data (null privacy provider). Supports Moodle **5.3 only** (`$plugin
   upstream's version of an entry script. Upstream's `DOCS.md`/`TECHNICAL.md` (French) are deleted
   in the fork; fork changes go to `CHANGELOG.md`, in English, upstream entries summarised under
   "Upstream history".
-- `lang/en`, `lang/pt_br` and `lang/fr` move in lockstep and sorted; `pt_br` and `fr` are
-  export-ignored (English-only package).
+- `lang/en`, `lang/pt_br` and `lang/fr` move in lockstep and sorted; `pt_br` and `fr` ship (never
+  export-ignored); the plugins directory package is built English-only on request.
 
 ## Agent orchestration budget (fleet rule, repeated here on purpose)
 
