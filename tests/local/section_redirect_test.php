@@ -175,16 +175,25 @@ final class section_redirect_test extends \advanced_testcase {
     }
 
     /**
-     * A format without sections cannot take a section page, which would redirect back.
+     * A format without sections cannot take a section page, which would redirect back, although the course keeps the
+     * sections it had before its format changed.
      *
      * @return void
      */
     public function test_format_without_sections_gives_no_target(): void {
         $this->resetAfterTest();
-        [, $linked] = $this->linked_pair('singleactivity');
+        [, $linked] = $this->linked_pair();
+        $sectionid = $this->section_id($linked, 2);
         $student = $this->getDataGenerator()->create_and_enrol($linked, 'student');
         $this->setUser($student);
+        $this->assertNotNull(section_redirect::target((int) $linked->id), 'control: the format with sections');
 
+        $this->setAdminUser();
+        update_course((object) ['id' => $linked->id, 'format' => 'singleactivity', 'activitytype' => 'forum']);
+        $this->setUser($student);
+
+        $section = get_fast_modinfo($linked->id)->get_section_info_by_id($sectionid);
+        $this->assertTrue($section->uservisible, 'precondition: the section is still there');
         $this->assertNull(section_redirect::target((int) $linked->id));
     }
 
