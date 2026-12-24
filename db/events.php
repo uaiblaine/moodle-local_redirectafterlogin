@@ -25,6 +25,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+// The observers that forget a cached rule run after the commit ('internal' => false): inside the
+// transaction of a web service that changes many members, another request would read the old
+// memberships and store the old rule again. A cohort's own rule is deleted with that purge.
 $observers = [
     [
         'eventname' => '\core\event\user_loggedin',
@@ -35,34 +38,42 @@ $observers = [
     [
         'eventname' => '\core\event\cohort_member_added',
         'callback' => '\local_redirectafterlogin\observer::cohort_member_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\cohort_member_removed',
         'callback' => '\local_redirectafterlogin\observer::cohort_member_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\cohort_deleted',
         'callback' => '\local_redirectafterlogin\observer::cohort_deleted',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\role_assigned',
         'callback' => '\local_redirectafterlogin\observer::role_assignment_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\role_unassigned',
         'callback' => '\local_redirectafterlogin\observer::role_assignment_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\role_updated',
         'callback' => '\local_redirectafterlogin\observer::role_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\role_deleted',
         'callback' => '\local_redirectafterlogin\observer::role_changed',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\user_deleted',
         'callback' => '\local_redirectafterlogin\observer::user_deleted',
+        'internal' => false,
     ],
     [
         'eventname' => '\core\event\course_module_deleted',

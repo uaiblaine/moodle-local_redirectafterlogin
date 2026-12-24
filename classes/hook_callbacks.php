@@ -56,7 +56,55 @@ final class hook_callbacks {
         if (CLI_SCRIPT || AJAX_SCRIPT || WS_SERVER || during_initial_install() || !empty($CFG->upgraderunning)) {
             return;
         }
+        if ($landing = self::take_landing((string) $SCRIPT)) {
+            redirect($landing);
+        }
         self::apply_home_page((string) $SCRIPT);
+    }
+
+    /**
+     * Where the first page after a login sends the user on to, if anywhere, forgetting the destination.
+     *
+     * {@see observer::user_loggedin()} leaves the destination in the session. A password login reads it
+     * from $SESSION->wantsurl and arrives there by itself. An OAuth 2 login that began on the front page
+     * or the Dashboard arrives there instead, with the destination unread: this page passes it on, and
+     * removes the wantsurl nobody read, which core would hand to the next self-enrolment.
+     *
+     * Only the bare address of a home page is passed on, which is all such a login opens. The pages
+     * core shows on the way (the login pages, a second factor, a policy, an incomplete profile) do not
+     * count as the first page, and any other page only makes the plugin forget the destination: it is
+     * the one asked for, or a step of another plugin that still reads wantsurl.
+     *
+     * @param string $script The script being served, root-relative ($SCRIPT).
+     * @return \moodle_url|null
+     */
+    public static function take_landing(string $script): ?\moodle_url {
+        global $CFG, $SESSION;
+
+        if (empty($SESSION->{rules::LANDING}) || !isloggedin() || isguestuser()) {
+            return null;
+        }
+        $landing = (string) $SESSION->{rules::LANDING};
+        $url = substr($landing, strlen($CFG->wwwroot));
+        $path = preg_replace('~[?#].*$~s', '', $url);
+        $arrived = str_starts_with($path . '/', $script . '/') || $script === rtrim($path, '/') . '/index.php';
+        if (!$arrived && preg_match('~^/(login|auth|admin)/|^/user/(edit|policy)\.php$~', $script)) {
+            return null;
+        }
+        unset($SESSION->{rules::LANDING});
+
+        $ishome = self::is_front_page($script) || $script === '/my/index.php';
+        if (!$ishome || $_GET || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            return null;
+        }
+        if (($SESSION->wantsurl ?? null) === $landing) {
+            unset($SESSION->wantsurl);
+        }
+        // Already there, or a destination of "/", which core has turned into the user's home page.
+        if ($arrived || rules::points_at_site_root($url) || !get_config('local_redirectafterlogin', 'enableplugin')) {
+            return null;
+        }
+        return new \moodle_url($landing);
     }
 
     /**

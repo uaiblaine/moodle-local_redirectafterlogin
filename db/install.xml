@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/redirectafterlogin/db" VERSION="20260910" COMMENT="XMLDB file for local_redirectafterlogin">
+<XMLDB PATH="local/redirectafterlogin/db" VERSION="20261224" COMMENT="XMLDB file for local_redirectafterlogin">
   <TABLES>
     <TABLE NAME="local_redirectafterlogin_course" COMMENT="Stores per-course section redirect settings">
       <FIELDS>
@@ -20,7 +20,8 @@
         <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The parent course ID"/>
         <FIELD NAME="subcourseid" TYPE="int" LENGTH="10" NOTNULL="true" COMMENT="The linked child course ID"/>
-        <FIELD NAME="sectionnum" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" COMMENT="Section number to redirect to in the child course"/>
+        <FIELD NAME="sectionnum" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="1" COMMENT="Number the section had when it was chosen; sectionid decides"/>
+        <FIELD NAME="sectionid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="The section of the child course to redirect to; 0 when none is known"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

@@ -1,2 +1,1 @@
-# Store any section number.
-s{\n                \|\| !array_key_exists\(\$sectionnum, self::section_options\(\$linkedid\)\)}{}s;
+s~if \(!isset\(\$numbers\[\$sectionid\]\)\) \{~if (false) \{~s; s~'sectionnum' => \$numbers\[\$sectionid\]~'sectionnum' => 1~s;

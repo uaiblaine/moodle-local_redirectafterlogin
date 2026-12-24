@@ -35,6 +35,7 @@ $string['applytoall_label_help'] = 'Salva as configurações e envia os visitant
 $string['cachedef_cohortrules'] = 'Destino após o login e página inicial que valem para cada usuário';
 $string['cannotmapcourse'] = 'Só quem pode editar este curso pode mudar onde ele abre.';
 $string['cannotswitch'] = 'Só quem pode editar todos os cursos vinculados mapeados aqui pode ligar ou desligar esta opção.';
+$string['changedmeanwhile'] = 'Não foi salvo, porque outra pessoa alterou estes itens enquanto esta página estava aberta: {$a}. Suas outras alterações foram salvas. Confira os valores mostrados agora e altere de novo, se ainda precisar.';
 $string['cohortredirectmappings'] = 'Regras por coorte';
 $string['coursesectionrules'] = 'Seções dos cursos vinculados';
 $string['deleterule_confirm'] = 'Excluir a regra da coorte "{$a}"? Os membros passam a seguir a configuração do site a partir do próximo login.';
@@ -46,6 +47,7 @@ $string['enablesectionredirect_help'] = 'Envia quem abre um curso vinculado por 
 
 * Quem pode editar o curso vinculado, e administradores e gestores dispensados pelas configurações do site, continuam vendo a página do curso.
 * Um link para uma seção específica do curso vinculado é seguido como está.
+* A seção escolhida continua a mesma quando o curso vinculado é reordenado. Se ela for excluída, os visitantes veem a página do curso até você escolher outra.
 
 **Exemplo:** um curso de trilha vincula três cursos; ative esta opção e escolha "Seção 1" para cada um, e os estudantes chegam direto à primeira aula.
 
@@ -90,4 +92,5 @@ $string['rulepriority'] = 'Prioridade das regras';
 $string['rulepriority_desc'] = 'Para um usuário em várias destas coortes, cada valor vem da primeira regra desta lista que o define; assim, uma coorte pode fornecer o destino após o login e outra a página inicial.';
 $string['sectionnumber'] = 'Seção {$a}';
 $string['sectionoption'] = '{$a->name} (seção {$a->number})';
+$string['sectionunavailable'] = 'A seção escolhida antes não está disponível';
 $string['subcoursemissing'] = 'A atividade Subcurso (mod_subcourse) não está instalada, então nenhum curso vincula outro.';

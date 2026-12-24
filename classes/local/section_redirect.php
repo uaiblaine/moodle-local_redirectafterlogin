@@ -29,8 +29,10 @@ use local_redirectafterlogin\rules;
 /**
  * Sends visitors of a course linked from a parent course through mod_subcourse to a chosen section.
  *
- * A parent course stores, per linked course, the section number to open
- * (local_redirectafterlogin_map) and a switch (local_redirectafterlogin_course). The redirect fires
+ * A parent course stores, per linked course, the section to open (local_redirectafterlogin_map) and a
+ * switch (local_redirectafterlogin_course). The section is stored by id, so it stays the chosen one
+ * when the linked course is reordered; its number at that moment is stored beside it, for upstream's
+ * column, and decides nothing. The redirect fires
  * on the linked course's main page, so writing a mapping changes what every visitor of the linked
  * course sees: {@see self::can_map()} asks for the right to edit both courses, and
  * {@see self::target()} only follows a mapping while a subcourse activity of the parent still
@@ -44,8 +46,11 @@ final class section_redirect {
     /** @var string Per parent course switch. */
     const COURSETABLE = 'local_redirectafterlogin_course';
 
-    /** @var string Per linked course section number. */
+    /** @var string Per linked course section. */
     const MAPTABLE = 'local_redirectafterlogin_map';
+
+    /** @var int Plugin version whose upgrade added the sectionid column to self::MAPTABLE. */
+    const SECTIONIDVERSION = 2026122400;
 
     /**
      * Whether mod_subcourse is installed, without which no course links another.
@@ -191,9 +196,14 @@ final class section_redirect {
             return null;
         }
 
+        // Visitors open courses between the deployment of this code and the upgrade that adds the column.
+        if ((int) get_config('local_redirectafterlogin', 'version') < self::SECTIONIDVERSION) {
+            return null;
+        }
+
         // The lowest mapping id wins when several parents map the same course.
         [$live, $params] = self::live_link_sql('m.courseid', 'm.subcourseid');
-        $sql = "SELECT m.id, m.sectionnum
+        $sql = "SELECT m.id, m.sectionid
                   FROM {" . self::MAPTABLE . "} m
                   JOIN {" . self::COURSETABLE . "} p ON p.courseid = m.courseid AND p.enabled = 1
                  WHERE m.subcourseid = :courseid
@@ -206,12 +216,13 @@ final class section_redirect {
         $mapping = reset($mappings);
 
         // The section page sends a format without sections back to course/view.php, which would
-        // redirect again; a section the user cannot open would leave them no way into the course.
+        // redirect again; a section the user cannot open would leave them no way into the course. The
+        // section is looked up among this course's own; one deleted since it was chosen gives none.
         $modinfo = get_fast_modinfo($courseid);
         if (!course_format_uses_sections($modinfo->get_course()->format)) {
             return null;
         }
-        $section = $modinfo->get_section_info((int) $mapping->sectionnum);
+        $section = $modinfo->get_section_info_by_id((int) $mapping->sectionid);
         if (!$section || !$section->uservisible) {
             return null;
         }
@@ -223,20 +234,33 @@ final class section_redirect {
      * that the current user can see, hidden ones included only for viewhiddensections holders.
      *
      * @param int $linkedid
-     * @return array Section names keyed by section number.
+     * @return array Section numbers keyed by section id, in course order.
+     */
+    public static function section_numbers(int $linkedid): array {
+        $viewhidden = has_capability('moodle/course:viewhiddensections', \context_course::instance($linkedid));
+        $numbers = [];
+        foreach (get_fast_modinfo($linkedid)->get_section_info_all() as $section) {
+            if ($section->section > 0 && !$section->component && ($section->uservisible || $viewhidden)) {
+                $numbers[(int) $section->id] = (int) $section->section;
+            }
+        }
+        return $numbers;
+    }
+
+    /**
+     * The names of {@see self::section_numbers()}, for a choice.
+     *
+     * @param int $linkedid
+     * @return array Section names keyed by section id, in course order.
      */
     public static function section_options(int $linkedid): array {
-        $modinfo = get_fast_modinfo($linkedid);
-        $course = $modinfo->get_course();
-        $viewhidden = has_capability('moodle/course:viewhiddensections', \context_course::instance($linkedid));
+        $course = get_fast_modinfo($linkedid)->get_course();
         $options = [];
-        foreach ($modinfo->get_section_info_all() as $section) {
-            if ($section->section > 0 && !$section->component && ($section->uservisible || $viewhidden)) {
-                $options[$section->section] = get_string('sectionoption', 'local_redirectafterlogin', [
-                    'name' => get_section_name($course, $section),
-                    'number' => $section->section,
-                ]);
-            }
+        foreach (self::section_numbers($linkedid) as $sectionid => $number) {
+            $options[$sectionid] = get_string('sectionoption', 'local_redirectafterlogin', [
+                'name' => get_section_name($course, $number),
+                'number' => $number,
+            ]);
         }
         return $options;
     }
@@ -245,17 +269,30 @@ final class section_redirect {
      * Store a parent course's switch and the sections it maps.
      *
      * The switch changes only when the user may map every course the parent has a mapping for
-     * ({@see self::can_switch()}); a section number for a course the parent does not link, that
+     * ({@see self::can_switch()}); a section for a course the parent does not link, that
      * the user may not map, or that the linked course does not offer the user is ignored, whatever
      * the form showed. The change is written to the config log as "sectionredirect_<parent id>".
      *
+     * The form posts every linked course back, so its caller also hands over what the form showed. What
+     * the user left as shown is not written, and a section somebody else has changed since is left as it
+     * is and reported.
+     *
      * @param int $parentid
      * @param bool $enabled
-     * @param array $sections Section numbers keyed by linked course id.
-     * @return void
+     * @param array $sections Section ids keyed by linked course id.
+     * @param array $shown Section ids the form showed keyed by linked course id, 0 for none; a course
+     *     left out is written whatever is stored.
+     * @param bool|null $shownenabled The switch as the form showed it, or null to write it whatever is stored.
+     * @return array Ids of the linked courses whose section somebody else changed meanwhile.
      * @throws \required_capability_exception When the user may not edit or enter the parent.
      */
-    public static function save(int $parentid, bool $enabled, array $sections): void {
+    public static function save(
+        int $parentid,
+        bool $enabled,
+        array $sections,
+        array $shown = [],
+        ?bool $shownenabled = null
+    ): array {
         global $DB;
 
         if (!self::can_edit_course($parentid)) {
@@ -271,32 +308,40 @@ final class section_redirect {
         self::forget_unlinked($parentid);
         $before = self::describe($parentid);
 
+        $conflicts = [];
         $linked = self::linked_courses($parentid);
-        foreach ($sections as $linkedid => $sectionnum) {
+        foreach ($sections as $linkedid => $sectionid) {
             $linkedid = (int) $linkedid;
-            $sectionnum = (int) $sectionnum;
-            if (
-                !isset($linked[$linkedid])
-                || !self::can_map($parentid, $linkedid)
-                || !array_key_exists($sectionnum, self::section_options($linkedid))
-            ) {
+            $sectionid = (int) $sectionid;
+            if (!isset($linked[$linkedid]) || !self::can_map($parentid, $linkedid)) {
+                continue;
+            }
+            $numbers = self::section_numbers($linkedid);
+            if (!isset($numbers[$sectionid])) {
                 continue;
             }
             $mapping = $DB->get_record(self::MAPTABLE, ['courseid' => $parentid, 'subcourseid' => $linkedid]);
+            $stored = $mapping ? (int) $mapping->sectionid : 0;
+            if ($stored === $sectionid) {
+                continue;
+            }
+            if (isset($shown[$linkedid]) && $stored !== (int) $shown[$linkedid]) {
+                if ($sectionid !== (int) $shown[$linkedid]) {
+                    $conflicts[] = $linkedid;
+                }
+                continue;
+            }
+            $record = ['sectionid' => $sectionid, 'sectionnum' => $numbers[$sectionid]];
             if ($mapping) {
-                $DB->set_field(self::MAPTABLE, 'sectionnum', $sectionnum, ['id' => $mapping->id]);
+                $DB->update_record(self::MAPTABLE, (object) ($record + ['id' => $mapping->id]));
             } else {
-                $DB->insert_record(self::MAPTABLE, (object) [
-                    'courseid' => $parentid,
-                    'subcourseid' => $linkedid,
-                    'sectionnum' => $sectionnum,
-                ]);
+                $DB->insert_record(self::MAPTABLE, (object) ($record + ['courseid' => $parentid, 'subcourseid' => $linkedid]));
             }
         }
 
         // Asked after the mappings are written, so a switch turned on in the same save covers
         // the courses it maps too.
-        if (self::can_switch($parentid)) {
+        if ($enabled !== $shownenabled && self::can_switch($parentid)) {
             $switch = $DB->get_record(self::COURSETABLE, ['courseid' => $parentid]);
             if ($switch) {
                 $DB->set_field(self::COURSETABLE, 'enabled', (int) $enabled, ['id' => $switch->id]);
@@ -309,13 +354,14 @@ final class section_redirect {
         if ($after !== $before) {
             add_to_config_log('sectionredirect_' . $parentid, $before, $after, 'local_redirectafterlogin');
         }
+        return $conflicts;
     }
 
     /**
      * The stored settings of a parent course, as one line for the config log.
      *
      * @param int $parentid
-     * @return string "enabled=<0|1>; <linked id>:<section>, ..."
+     * @return string "enabled=<0|1>; <linked id>:<section number> (id <section id>), ..."
      */
     private static function describe(int $parentid): string {
         global $DB;
@@ -323,7 +369,7 @@ final class section_redirect {
         $enabled = (int) $DB->get_field(self::COURSETABLE, 'enabled', ['courseid' => $parentid]);
         $mappings = [];
         foreach ($DB->get_records(self::MAPTABLE, ['courseid' => $parentid], 'subcourseid') as $mapping) {
-            $mappings[] = $mapping->subcourseid . ':' . $mapping->sectionnum;
+            $mappings[] = "{$mapping->subcourseid}:{$mapping->sectionnum} (id {$mapping->sectionid})";
         }
         return 'enabled=' . $enabled . '; ' . implode(', ', $mappings);
     }

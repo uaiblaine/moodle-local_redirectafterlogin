@@ -26,8 +26,8 @@
 /**
  * Upgrade local_redirectafterlogin from an earlier version.
  *
- * Every step is upstream's and stays as it is, so a site moving from an upstream release
- * reaches the same schema.
+ * The steps up to 2026091001 are upstream's and stay as they are, so a site moving from an upstream
+ * release reaches the same schema; the later ones are the fork's.
  *
  * @param int $oldversion The version installed before this upgrade.
  * @return bool
@@ -158,6 +158,34 @@ function xmldb_local_redirectafterlogin_upgrade($oldversion) {
                    AND ls.refcourse = {local_redirectafterlogin_map}.subcourseid)", ['moduleid' => $moduleid]);
         }
         upgrade_plugin_savepoint(true, 2026120102, 'local', 'redirectafterlogin');
+    }
+
+    if ($oldversion < 2026122400) {
+        // A mapping names its section by id from now on. The section that has the stored number today
+        // is the one visitors are being sent to; a number no section has stays 0, which opens none.
+        $table = new xmldb_table('local_redirectafterlogin_map');
+        $field = new xmldb_field('sectionid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'sectionnum');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $DB->execute("UPDATE {local_redirectafterlogin_map}
+                         SET sectionid = COALESCE((
+                             SELECT cs.id
+                               FROM {course_sections} cs
+                              WHERE cs.course = {local_redirectafterlogin_map}.subcourseid
+                                AND cs.section = {local_redirectafterlogin_map}.sectionnum), 0)
+                       WHERE sectionid = 0");
+        upgrade_plugin_savepoint(true, 2026122400, 'local', 'redirectafterlogin');
+    }
+
+    if ($oldversion < 2026122401) {
+        // The site-wide page after login was stored as /my/ by default and had no effect, because core
+        // takes that address for "the home page". It would have one now, over every home page of the
+        // site, so the default goes; any other value was typed by somebody and stays.
+        if (get_config('local_redirectafterlogin', 'redirecturl') === '/my/') {
+            set_config('redirecturl', '', 'local_redirectafterlogin');
+        }
+        upgrade_plugin_savepoint(true, 2026122401, 'local', 'redirectafterlogin');
     }
 
     return true;

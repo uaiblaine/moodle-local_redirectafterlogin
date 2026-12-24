@@ -125,23 +125,36 @@ final class cohort_rules {
     /**
      * Change the two URLs of an existing rule.
      *
+     * A form that shows every rule posts them all back, so its caller also hands over the two URLs the
+     * form showed. A rule the user left as shown is not written, and one that somebody else has
+     * changed since is refused, not overwritten.
+     *
      * @param int $ruleid
      * @param string|null $loginurl Root-relative path or absolute URL on this site, or null.
      * @param string|null $homeurl Root-relative path or absolute URL on this site, or null.
-     * @return void
+     * @param array|null $shown The login URL and the home URL the form showed, or null to write whatever is stored.
+     * @return bool False when the rule was changed by somebody else meanwhile and was left as it is.
      */
-    public static function update(int $ruleid, ?string $loginurl, ?string $homeurl): void {
+    public static function update(int $ruleid, ?string $loginurl, ?string $homeurl, ?array $shown = null): bool {
         global $DB;
 
         $rule = $DB->get_record(rules::TABLE, ['id' => $ruleid], '*', MUST_EXIST);
         $loginurl = self::clean_url($loginurl);
+        $wanted = [$loginurl, self::clean_url($homeurl)];
         $homeurl = self::clean_home_url($homeurl);
         if ($rule->loginurl === $loginurl && $rule->homeurl === $homeurl) {
-            return;
+            return true;
+        }
+        if ($shown !== null) {
+            $shown = array_map(self::clean_url(...), $shown);
+            if (array_map(self::clean_url(...), [$rule->loginurl, $rule->homeurl]) !== $shown) {
+                return $wanted === $shown;
+            }
         }
         $DB->update_record(rules::TABLE, (object) ['id' => $rule->id, 'loginurl' => $loginurl, 'homeurl' => $homeurl]);
         self::log((int) $rule->cohortid, $rule, $loginurl, $homeurl);
         rules::purge_all();
+        return true;
     }
 
     /**

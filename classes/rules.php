@@ -51,6 +51,9 @@ final class rules {
     /** @var string Session property set by self::ESCAPEPARAM. */
     const ESCAPEFLAG = 'local_redirectafterlogin_nohome';
 
+    /** @var string Session property holding the login destination until the first page after the login. */
+    const LANDING = 'local_redirectafterlogin_landing';
+
     /** @var int Length of the loginurl and homeurl columns. */
     const URLMAXLENGTH = 1333;
 
@@ -192,6 +195,25 @@ final class rules {
             return $rule['loginurl'];
         }
         return self::normalise_local_url((string) get_config('local_redirectafterlogin', 'redirecturl'));
+    }
+
+    /**
+     * The spelling of a login destination that core opens as it is.
+     *
+     * core_login_get_return_url() (login/lib.php) takes exactly /my/ and /my/courses.php for "home" and
+     * sends the user to their home page instead. Applied when the destination is used, not when it is
+     * stored, so the rules keep what was typed. "/" is left alone: there "home" is what it means.
+     *
+     * @param string $url Root-relative path, as {@see self::get_login_url()} returns it.
+     * @return string Root-relative path.
+     */
+    public static function landing_path(string $url): string {
+        return match ($url) {
+            '/my/' => '/my/index.php',
+            // The fragment names no element, so the browser stays at the top of the page.
+            '/my/courses.php' => '/my/courses.php#top',
+            default => $url,
+        };
     }
 
     /**

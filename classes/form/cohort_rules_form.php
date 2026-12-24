@@ -25,6 +25,7 @@
 
 namespace local_redirectafterlogin\form;
 
+use local_redirectafterlogin\local\cohort_rules;
 use local_redirectafterlogin\rules;
 
 defined('MOODLE_INTERNAL') || die();
@@ -66,12 +67,19 @@ class cohort_rules_form extends \moodleform {
                     get_string('cohort', 'cohort'),
                     $cohorts[$rule->cohortid] ?? get_string('missingcohort', 'local_redirectafterlogin', $rule->cohortid)
                 );
+                // Names the rule in the answer of save() when it is deleted while the page is open.
+                $mform->addElement('hidden', self::field_name('cohortid', (int) $rule->id), $rule->cohortid);
+                $mform->setType(self::field_name('cohortid', (int) $rule->id), PARAM_INT);
                 foreach (['loginurl', 'homeurl'] as $field) {
                     $name = self::field_name($field, (int) $rule->id);
                     $mform->addElement('text', $name, get_string($field, 'local_redirectafterlogin'), ['size' => 60]);
                     $mform->setType($name, PARAM_RAW_TRIMMED);
                     $mform->setDefault($name, $rule->$field);
                     $mform->addHelpButton($name, $field, 'local_redirectafterlogin');
+                    // What the form showed first: kept as posted when the form is shown again, never
+                    // read from the database a second time.
+                    $mform->addElement('hidden', 'shown_' . $name, $rule->$field);
+                    $mform->setType('shown_' . $name, PARAM_RAW_TRIMMED);
                 }
             }
         }
@@ -121,14 +129,104 @@ class cohort_rules_form extends \moodleform {
     }
 
     /**
-     * Name of the field carrying one URL of an existing rule.
+     * Name of the field carrying one value of an existing rule.
      *
-     * @param string $field 'loginurl' or 'homeurl'.
+     * @param string $field 'loginurl', 'homeurl' or 'cohortid'.
      * @param int $ruleid
      * @return string
      */
     public static function field_name(string $field, int $ruleid): string {
         return "existing_{$field}_{$ruleid}";
+    }
+
+    /**
+     * The two URLs the form showed for an existing rule, for {@see \local_redirectafterlogin\local\cohort_rules::update()}.
+     *
+     * @param \stdClass $data The submitted data.
+     * @param int $ruleid
+     * @return array The login URL and the home URL.
+     */
+    public static function shown_urls(\stdClass $data, int $ruleid): array {
+        return array_map(
+            fn(string $field): string => (string) ($data->{'shown_' . self::field_name($field, $ruleid)} ?? ''),
+            ['loginurl', 'homeurl']
+        );
+    }
+
+    /**
+     * Save the submitted form.
+     *
+     * @param \stdClass $data The submitted data.
+     * @return array Ids of the cohorts whose rule was not saved, because somebody else changed or
+     *     deleted it, added one for the same cohort or deleted the cohort while the page was open.
+     *     The ids are as posted: one the user may not see is among them, whatever its rule holds.
+     */
+    public function save(\stdClass $data): array {
+        $rules = $this->_customdata['rules'];
+        $unsaved = [];
+        foreach ($rules as $rule) {
+            $updated = cohort_rules::update(
+                (int) $rule->id,
+                $data->{self::field_name('loginurl', (int) $rule->id)} ?? null,
+                $data->{self::field_name('homeurl', (int) $rule->id)} ?? null,
+                self::shown_urls($data, (int) $rule->id)
+            );
+            if (!$updated) {
+                $unsaved[] = (int) $rule->cohortid;
+            }
+        }
+        $available = self::available_cohorts($this->_customdata['cohorts'], $rules);
+        foreach ((array) ($data->cohortid ?? []) as $index => $cohortid) {
+            if (isset($available[(int) $cohortid])) {
+                cohort_rules::add((int) $cohortid, $data->loginurl[$index] ?? null, $data->homeurl[$index] ?? null);
+            }
+        }
+        // Read after the writes: a rule stored as typed is saved, whoever stored it (a form sent twice).
+        $stored = array_column(rules::get_all(), null, 'cohortid');
+        foreach ($this->typed_without_rule() as [$cohortid, $typed]) {
+            // Compared only where the user may see the rule, or the answer would confirm a guess.
+            $rule = isset($this->_customdata['cohorts'][$cohortid]) ? ($stored[$cohortid] ?? null) : null;
+            if (!$rule || [$rule->loginurl, $rule->homeurl] !== array_map(rules::normalise_local_url(...), $typed)) {
+                $unsaved[] = $cohortid;
+            }
+        }
+        return array_values(array_unique($unsaved));
+    }
+
+    /**
+     * The URLs typed for new rules, and those changed in rules that are gone since the page was opened.
+     *
+     * Read from the post itself: the form is built from the rules and cohorts of now, so the submitted
+     * data holds neither a rule that is gone nor a cohort that cannot be chosen any more.
+     *
+     * @return array A list of [posted cohort id, [login URL, home URL]].
+     */
+    private function typed_without_rule(): array {
+        $post = $this->_form->getSubmitValues();
+        $text = fn($value): string => is_scalar($value) ? trim((string) $value) : '';
+        $typed = [];
+
+        $rows = (array) ($post['cohortid'] ?? []);
+        foreach ($rows as $index => $cohortid) {
+            $typed[] = [
+                (int) $text($cohortid),
+                [$text($post['loginurl'][$index] ?? ''), $text($post['homeurl'][$index] ?? '')],
+            ];
+        }
+
+        $known = array_column($this->_customdata['rules'], 'id', 'id');
+        foreach ($post as $name => $cohortid) {
+            if (!preg_match('~^existing_cohortid_(\d+)$~D', (string) $name, $match) || isset($known[$match[1]])) {
+                continue;
+            }
+            $names = [self::field_name('loginurl', (int) $match[1]), self::field_name('homeurl', (int) $match[1])];
+            $urls = array_map(fn(string $name): string => $text($post[$name] ?? ''), $names);
+            $shown = array_map(fn(string $name): string => $text($post['shown_' . $name] ?? ''), $names);
+            if ($urls !== $shown) {
+                $typed[] = [(int) $text($cohortid), $urls];
+            }
+        }
+        return array_filter($typed, fn(array $row): bool => $row[1] !== ['', '']);
     }
 
     /**
