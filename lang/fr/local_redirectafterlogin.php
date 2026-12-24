@@ -36,6 +36,7 @@ $string['applytoall_label_help'] = 'Enregistre les réglages et envoie les visit
 $string['cachedef_cohortrules'] = 'Destination après connexion et page d\'accueil applicables à chaque utilisateur';
 $string['cannotmapcourse'] = 'Seules les personnes qui peuvent modifier ce cours peuvent changer l\'endroit où il s\'ouvre.';
 $string['cannotswitch'] = 'Seules les personnes qui peuvent modifier chaque cours lié configuré ici peuvent activer ou désactiver cette option.';
+$string['changedmeanwhile'] = 'Non enregistré, car quelqu\'un d\'autre a modifié ces éléments pendant que cette page était ouverte : {$a}. Vos autres modifications ont été enregistrées. Vérifiez les valeurs affichées maintenant et modifiez-les de nouveau si nécessaire.';
 $string['cohortredirectmappings'] = 'Règles par cohorte';
 $string['coursesectionrules'] = 'Sections des cours liés';
 $string['deleterule_confirm'] = 'Supprimer la règle de la cohorte « {$a} » ? Ses membres suivront le réglage du site dès leur prochaine connexion.';
@@ -47,6 +48,7 @@ $string['enablesectionredirect_help'] = 'Envoie les personnes qui ouvrent un cou
 
 * Les personnes qui peuvent modifier le cours lié, ainsi que les administrateurs et gestionnaires exemptés par les réglages du site, voient toujours la page du cours.
 * Un lien vers une section précise du cours lié est suivi tel quel.
+* La section choisie reste la même quand le cours lié est réordonné. Si elle est supprimée, les visiteurs voient la page du cours jusqu\'à ce que vous en choisissiez une autre.
 
 **Exemple :** un cours parcours lie trois cours ; activez cette option et choisissez « Section 1 » pour chacun, et les apprenants arrivent sur la première leçon.
 
@@ -91,4 +93,5 @@ $string['rulepriority'] = 'Priorité des règles';
 $string['rulepriority_desc'] = 'Pour un utilisateur de plusieurs de ces cohortes, chaque valeur vient de la première règle de cette liste qui la définit : une cohorte peut ainsi fournir la destination après connexion et une autre la page d\'accueil.';
 $string['sectionnumber'] = 'Section {$a}';
 $string['sectionoption'] = '{$a->name} (section {$a->number})';
+$string['sectionunavailable'] = 'La section choisie auparavant n\'est pas disponible';
 $string['subcoursemissing'] = 'L\'activité Sous-cours (mod_subcourse) n\'est pas installée : aucun cours n\'en lie un autre.';

@@ -65,8 +65,20 @@ final class section_redirect_test extends \advanced_testcase {
         $DB->insert_record(section_redirect::COURSETABLE, (object) ['courseid' => $parent->id, 'enabled' => 1]);
         $DB->insert_record(section_redirect::MAPTABLE, (object) [
             'courseid' => $parent->id, 'subcourseid' => $linked->id, 'sectionnum' => 2,
+            'sectionid' => $linkedformat === 'topics' ? $this->section_id($linked, 2) : 0,
         ]);
         return [$parent, $linked, $instance];
+    }
+
+    /**
+     * The id of the section that has a number in a course now.
+     *
+     * @param \stdClass $course
+     * @param int $number
+     * @return int
+     */
+    private function section_id(\stdClass $course, int $number): int {
+        return (int) get_fast_modinfo($course->id)->get_section_info($number)->id;
     }
 
     /**
@@ -221,12 +233,12 @@ final class section_redirect_test extends \advanced_testcase {
         $generator->enrol_user($user->id, $linked->id, $linkedrole);
         $this->setUser($user);
 
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
 
         // Control: with the right on the linked course as well the mapping is written.
         $generator->enrol_user($user->id, $linked->id, 'editingteacher');
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $key = ['courseid' => $parent->id, 'subcourseid' => $linked->id];
         $this->assertSame(2, (int) $DB->get_field(section_redirect::MAPTABLE, 'sectionnum', $key));
     }
@@ -250,18 +262,18 @@ final class section_redirect_test extends \advanced_testcase {
 
         // The suspended enrolment leaves the capability in place: the convenient fact.
         $this->assertTrue(has_capability('moodle/course:update', \context_course::instance($linked->id)));
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
 
         // Control: once the enrolment is active again the mapping is written.
         $instance = $DB->get_record('enrol', ['courseid' => $linked->id, 'enrol' => 'manual'], '*', MUST_EXIST);
         enrol_get_plugin('manual')->update_user_enrol($instance, $user->id, ENROL_USER_ACTIVE);
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $this->assertSame(1, $DB->count_records(section_redirect::MAPTABLE));
     }
 
     /**
-     * A section number the linked course lacks, or a course the parent does not link, is ignored.
+     * A section of another course, or a course the parent does not link, is ignored.
      *
      * @return void
      */
@@ -279,10 +291,11 @@ final class section_redirect_test extends \advanced_testcase {
         }
         $this->setUser($user);
 
-        section_redirect::save((int) $parent->id, true, [$linked->id => 99, $unlinked->id => 2]);
+        $foreign = $this->section_id($unlinked, 2);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $foreign, $unlinked->id => $foreign]);
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
 
-        section_redirect::save((int) $parent->id, true, [$linked->id => 3]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 3)]);
         $this->assertSame(1, $DB->count_records(section_redirect::MAPTABLE));
         $this->assertSame(3, (int) $DB->get_field(section_redirect::MAPTABLE, 'sectionnum', ['subcourseid' => $linked->id]));
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE, ['subcourseid' => $unlinked->id]));
@@ -328,7 +341,7 @@ final class section_redirect_test extends \advanced_testcase {
         $this->setUser($student);
 
         try {
-            section_redirect::save((int) $parent->id, true, [$linked->id => 3]);
+            section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 3)]);
             $this->fail('A student saved the settings of the parent course.');
         } catch (\required_capability_exception $e) {
             $this->assertSame(0, $DB->count_records(section_redirect::COURSETABLE));
@@ -387,14 +400,16 @@ final class section_redirect_test extends \advanced_testcase {
         rebuild_course_cache($course->id, true);
         $user = $generator->create_and_enrol($course, 'editingteacher');
         $this->setUser($user);
-        $this->assertArrayHasKey(2, section_redirect::section_options((int) $course->id));
+        $first = $this->section_id($course, 1);
+        $second = $this->section_id($course, 2);
+        $this->assertArrayHasKey($second, section_redirect::section_options((int) $course->id));
 
         $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
         assign_capability('moodle/course:viewhiddensections', CAP_PROHIBIT, $roleid, \context_course::instance($course->id));
         get_fast_modinfo($course->id, 0, true);
         $options = section_redirect::section_options((int) $course->id);
-        $this->assertArrayNotHasKey(2, $options);
-        $this->assertArrayHasKey(1, $options);
+        $this->assertArrayNotHasKey($second, $options);
+        $this->assertArrayHasKey($first, $options);
     }
 
     /**
@@ -408,10 +423,11 @@ final class section_redirect_test extends \advanced_testcase {
         $this->setAdminUser();
         [$parent, $linked] = $this->linked_pair();
 
-        section_redirect::save((int) $parent->id, true, [$linked->id => 3]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 3)]);
         $log = $DB->get_record('config_log', ['name' => 'sectionredirect_' . $parent->id, 'plugin' => 'local_redirectafterlogin']);
-        $this->assertSame('enabled=1; ' . $linked->id . ':2', $log->oldvalue);
-        $this->assertSame('enabled=1; ' . $linked->id . ':3', $log->value);
+        [$two, $three] = [$this->section_id($linked, 2), $this->section_id($linked, 3)];
+        $this->assertSame("enabled=1; {$linked->id}:2 (id {$two})", $log->oldvalue);
+        $this->assertSame("enabled=1; {$linked->id}:3 (id {$three})", $log->value);
     }
 
     /**
@@ -471,14 +487,14 @@ final class section_redirect_test extends \advanced_testcase {
         $this->assertTrue(can_access_course(get_course($linked->id), null, '', true));
 
         $this->assertFalse(section_redirect::can_edit_course((int) $linked->id));
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $this->assertSame(0, $DB->count_records(section_redirect::MAPTABLE));
 
         // Control: an active enrolment again, and the mapping is written.
         $instance = $DB->get_record('enrol', ['courseid' => $linked->id, 'enrol' => 'manual'], '*', MUST_EXIST);
         enrol_get_plugin('manual')->update_user_enrol($instance, $user->id, ENROL_USER_ACTIVE);
         $this->assertTrue(section_redirect::can_edit_course((int) $linked->id));
-        section_redirect::save((int) $parent->id, true, [$linked->id => 2]);
+        section_redirect::save((int) $parent->id, true, [$linked->id => $this->section_id($linked, 2)]);
         $this->assertSame(1, $DB->count_records(section_redirect::MAPTABLE));
     }
 
@@ -508,5 +524,97 @@ final class section_redirect_test extends \advanced_testcase {
         $DB->delete_records('course', ['id' => $linkedid]);
         \core\context_helper::reset_caches();
         $this->assertTrue(section_redirect::can_switch((int) $parent->id));
+    }
+
+    /**
+     * The linked course opens at the section chosen, wherever it is moved; once deleted, at its main page.
+     *
+     * @return void
+     */
+    public function test_target_follows_the_chosen_section(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/course/lib.php');
+        $this->resetAfterTest();
+        [, $linked] = $this->linked_pair();
+        $student = $this->getDataGenerator()->create_and_enrol($linked, 'student');
+        $chosen = $this->section_id($linked, 2);
+        $expected = (new \moodle_url('/course/section.php', ['id' => $chosen]))->out(false);
+
+        $this->setAdminUser();
+        $section = get_fast_modinfo($linked->id)->get_section_info(2);
+        \core_courseformat\formatactions::section($linked)->move_at($section, 4);
+        $this->assertSame($chosen, $this->section_id($linked, 4), 'Precondition: the section has another number.');
+        $this->setUser($student);
+        $this->assertSame($expected, section_redirect::target((int) $linked->id)?->out(false));
+
+        $this->setAdminUser();
+        course_delete_section($linked->id, 4, true);
+        $this->assertNotEmpty($this->section_id($linked, 2), 'Another section has the old number.');
+        $this->setUser($student);
+        $this->assertNull(section_redirect::target((int) $linked->id));
+    }
+
+    /**
+     * A stored section id of another course opens nothing.
+     *
+     * @return void
+     */
+    public function test_a_section_of_another_course_gives_no_target(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$parent, $linked] = $this->linked_pair();
+        $this->setUser($this->getDataGenerator()->create_and_enrol($linked, 'student'));
+        $this->assertNotNull(section_redirect::target((int) $linked->id));
+
+        $DB->set_field(section_redirect::MAPTABLE, 'sectionid', $this->section_id($parent, 1), ['subcourseid' => $linked->id]);
+        $this->assertNull(section_redirect::target((int) $linked->id));
+    }
+
+    /**
+     * Between the deployment of the code and its upgrade, a visitor sees the course page.
+     *
+     * @return void
+     */
+    public function test_no_target_before_the_upgrade(): void {
+        $this->resetAfterTest();
+        [, $linked] = $this->linked_pair();
+        $this->setUser($this->getDataGenerator()->create_and_enrol($linked, 'student'));
+        $this->assertNotNull(section_redirect::target((int) $linked->id));
+
+        set_config('version', section_redirect::SECTIONIDVERSION - 1, 'local_redirectafterlogin');
+        $this->assertNull(section_redirect::target((int) $linked->id));
+    }
+
+    /**
+     * A page that still shows older settings changes only what its user changed, the switch included.
+     *
+     * @return void
+     */
+    public function test_save_does_not_undo_a_change_made_meanwhile(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$parent, $linked] = $this->linked_pair();
+        [$parentid, $linkedid] = [(int) $parent->id, (int) $linked->id];
+        [$one, $two, $three] = array_map(fn(int $number): int => $this->section_id($linked, $number), [1, 2, 3]);
+        $stored = fn(): int => (int) $DB->get_field(section_redirect::MAPTABLE, 'sectionid', ['subcourseid' => $linkedid]);
+        $enabled = fn(): int => (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parentid]);
+
+        // Somebody else chooses section 3 and turns the switch off, while a page showing 2 and "on" is open.
+        $this->assertSame([], section_redirect::save($parentid, false, [$linkedid => $three], [$linkedid => $two], true));
+        $this->assertSame([$three, 0], [$stored(), $enabled()], 'control: nothing in the way');
+
+        // That page is saved with nothing changed on it.
+        $this->assertSame([], section_redirect::save($parentid, true, [$linkedid => $two], [$linkedid => $two], true));
+        $this->assertSame([$three, 0], [$stored(), $enabled()]);
+
+        // And with another section chosen on it: refused and reported.
+        $conflicts = section_redirect::save($parentid, true, [$linkedid => $one], [$linkedid => $two], true);
+        $this->assertSame([$linkedid], $conflicts);
+        $this->assertSame($three, $stored());
+
+        // Control: a page opened after the other's change writes both.
+        $this->assertSame([], section_redirect::save($parentid, true, [$linkedid => $one], [$linkedid => $three], false));
+        $this->assertSame([$one, 1], [$stored(), $enabled()]);
     }
 }

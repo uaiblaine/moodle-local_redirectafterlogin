@@ -184,6 +184,93 @@ final class observer_test extends \advanced_testcase {
     }
 
     /**
+     * Login destinations that core on its own would take for the home page, and one it would not.
+     *
+     * @return array The rule's login URL and the script that must be opened.
+     */
+    public static function home_spellings(): array {
+        return [
+            'dashboard' => ['/my/', '/my/index.php'],
+            'my courses' => ['/my/courses.php', '/my/courses.php'],
+            'control: another page' => ['/course/index.php', '/course/index.php'],
+        ];
+    }
+
+    /**
+     * A rule or a site-wide setting naming the Dashboard or "My courses" sends the user there.
+     *
+     * The answer is core's own function, asked with a home page that is neither of the two: the
+     * site's front page, then a cohort home page.
+     *
+     * @param string $loginurl
+     * @param string $script
+     * @return void
+     */
+    #[DataProvider('home_spellings')]
+    public function test_a_home_page_works_as_the_login_destination(string $loginurl, string $script): void {
+        global $CFG, $SESSION;
+        require_once($CFG->dirroot . '/login/lib.php');
+        $this->resetAfterTest();
+        set_config('enableplugin', 1, 'local_redirectafterlogin');
+        set_config('enabledashboard', 1);
+        set_config('enablemycourses', 1);
+        set_config('defaulthomepage', HOMEPAGE_SITE);
+
+        // The site-wide setting, for a user without a rule.
+        set_config('redirecturl', $loginurl, 'local_redirectafterlogin');
+        $user = $this->getDataGenerator()->create_user();
+        $this->setUser($user);
+        $this->login($user);
+        $this->assertSame($CFG->wwwroot . $script, preg_replace('~#.*~', '', core_login_get_return_url()), 'site-wide');
+
+        // The cohort's rule, whose members have a home page too.
+        set_config('redirecturl', '', 'local_redirectafterlogin');
+        $cohort = $this->getDataGenerator()->create_cohort();
+        cohort_add_member($cohort->id, $user->id);
+        cohort_rules::add((int) $cohort->id, $loginurl, '/user/preferences.php');
+        unset($SESSION->wantsurl);
+        $this->login($user);
+        $this->assertSame('/user/preferences.php', $CFG->defaulthomepage, 'Precondition: another home page applies.');
+        $this->assertSame($CFG->wwwroot . $script, preg_replace('~#.*~', '', core_login_get_return_url()), 'cohort rule');
+
+        // Control: "/" still means the user's home page.
+        cohort_rules::update(
+            (int) array_key_first(rules::get_all()),
+            '/',
+            '/user/preferences.php'
+        );
+        unset($SESSION->wantsurl);
+        $this->login($user);
+        $this->assertSame($CFG->wwwroot . '/user/preferences.php', core_login_get_return_url(), 'the home page');
+    }
+
+    /**
+     * The Moodle App's automatic login keeps the page the user opened in the app: no destination is left.
+     *
+     * @return void
+     */
+    public function test_the_apps_automatic_login_gets_no_destination(): void {
+        global $SCRIPT, $SESSION;
+        $this->resetAfterTest();
+        $user = $this->member();
+        $before = $SCRIPT;
+
+        try {
+            $SCRIPT = '/admin/tool/mobile/autologin.php';
+            $this->login($user);
+            $this->assertObjectNotHasProperty('wantsurl', $SESSION);
+            $this->assertObjectNotHasProperty(rules::LANDING, $SESSION);
+
+            $SCRIPT = '/login/index.php';
+            $this->login($user);
+            $this->assertNotEmpty($SESSION->wantsurl);
+            $this->assertSame($SESSION->wantsurl, $SESSION->{rules::LANDING});
+        } finally {
+            $SCRIPT = $before;
+        }
+    }
+
+    /**
      * The cohort home page is applied to the login request itself.
      *
      * @return void

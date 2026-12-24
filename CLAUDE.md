@@ -85,7 +85,8 @@ classes/rules.php                  who gets which URL; normalise_local_url() and
                                    one URL rule every door calls (form, admin setting, observer, hook)
 classes/local/cohort_rules.php     every write to the cohort rules (+ cache purge, config log)
 classes/local/section_redirect.php linked course sections: can_map(), save(), target()
-classes/hook_callbacks.php         after_config (home page), before_http_headers (section redirect)
+classes/hook_callbacks.php         after_config (first page after a login, home page),
+                                   before_http_headers (section redirect)
 classes/observer.php               login redirect; cache and table upkeep on core events
 classes/form/, classes/output/, templates/rule_priority.mustache
 mapping.php, course_settings.php   thin entry scripts
@@ -107,6 +108,19 @@ mapping.php, course_settings.php   thin entry scripts
 - Core's login page drops a `wantsurl` that does not start with `$CFG->wwwroot`
   (`core_login_get_return_url()`): off-site login URLs never worked through it, and a host-prefix
   trick passed it, hence local paths only.
+- The same function takes exactly `/my/` and `/my/courses.php` for "home". `rules::landing_path()`
+  spells a destination so that core opens it, when it is used and never when it is stored. A user who
+  asked for `/my/courses.php` before logging in still goes home, as core decides.
+- An OAuth 2 login redirects to the address in its button and reads no `$SESSION->wantsurl`. The
+  destination also waits in `$SESSION->{rules::LANDING}`, and `hook_callbacks::take_landing()` uses it
+  on the first page that is not one of core's login steps: it redirects from the bare address of a home
+  page, and only forgets it anywhere else, or a later visit to the Dashboard would be diverted. The
+  password login passes through `/login/index.php?testsession=`, which still reads `wantsurl`: never
+  clear it there.
+- Observers that forget a cached rule are `'internal' => false`: they run after the commit. PHPUnit
+  runs a test inside a transaction, so a test of one calls `preventResetByRollback()` first.
+- The two forms post back everything they showed, so each carries what it showed in hidden `shown_*`
+  fields; the write layer leaves alone what the user did not change and reports what somebody else did.
 - The `cohortrules` cache holds the URLs AND the manager flag per user; anything that changes
   cohort membership, system role assignments or role definitions must purge it. Core deletes
   memberships without events on cohort deletion, user deletion and privacy deletion.
@@ -115,3 +129,7 @@ mapping.php, course_settings.php   thin entry scripts
   the subcourse link, the section's visibility and that the format uses sections (section.php sends
   a sectionless format back to view.php: a loop).
 - `local_redirectafterlogin_course.sectionnum` is unused; kept so the schema matches upstream's.
+- **`local_redirectafterlogin_map.sectionid` is the fork's own column** and the one that decides; the
+  number drifted when the linked course was reordered. `sectionnum` is still written, since upstream's
+  column is NOT NULL. In an upstream sync, code that reads or writes `sectionnum` alone is ported onto
+  `sectionid`. `target()` answers null until the upgrade that adds the column has run.

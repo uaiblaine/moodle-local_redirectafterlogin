@@ -85,18 +85,28 @@ $mform = new cohort_rules_form($pageurl, ['rules' => $existing, 'cohorts' => $co
 if ($mform->is_cancelled()) {
     redirect(new moodle_url('/admin/settings.php', ['section' => 'local_redirectafterlogin']));
 } else if ($data = $mform->get_data()) {
+    $conflicts = [];
     foreach ($existing as $rule) {
-        cohort_rules::update(
+        $updated = cohort_rules::update(
             (int) $rule->id,
             $data->{cohort_rules_form::field_name('loginurl', (int) $rule->id)} ?? null,
-            $data->{cohort_rules_form::field_name('homeurl', (int) $rule->id)} ?? null
+            $data->{cohort_rules_form::field_name('homeurl', (int) $rule->id)} ?? null,
+            cohort_rules_form::shown_urls($data, (int) $rule->id)
         );
+        if (!$updated) {
+            $conflicts[] = $cohorts[$rule->cohortid]
+                ?? get_string('missingcohort', 'local_redirectafterlogin', (int) $rule->cohortid);
+        }
     }
     $available = cohort_rules_form::available_cohorts($cohorts, $allrules);
     foreach ((array) ($data->cohortid ?? []) as $index => $cohortid) {
         if (isset($available[$cohortid])) {
             cohort_rules::add((int) $cohortid, $data->loginurl[$index] ?? null, $data->homeurl[$index] ?? null);
         }
+    }
+    if ($conflicts) {
+        $message = get_string('changedmeanwhile', 'local_redirectafterlogin', implode(', ', $conflicts));
+        redirect($pageurl, $message, null, \core\output\notification::NOTIFY_WARNING);
     }
     redirect($pageurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }

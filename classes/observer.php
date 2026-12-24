@@ -46,12 +46,19 @@ final class observer {
      * A wantsurl naming a page other than a home page is the page the user asked for before being
      * sent to log in, and is kept.
      *
+     * An OAuth 2 login that began on a home page never reads $SESSION->wantsurl again: it goes to the
+     * address its button carried. The destination is therefore also left for
+     * {@see hook_callbacks::take_landing()}, which acts on the first page the user opens. The Moodle
+     * App's automatic login is left alone: it opens the page the user chose in the app, and reads no
+     * wantsurl either.
+     *
      * @param \core\event\user_loggedin $event
      * @return void
      */
     public static function user_loggedin(\core\event\user_loggedin $event): void {
-        global $CFG, $SESSION;
+        global $CFG, $SCRIPT, $SESSION;
 
+        unset($SESSION->{rules::LANDING});
         $userid = (int) $event->objectid;
         // Core's complete_user_login() triggers the event for the guest too, before its guest return.
         if (!get_config('local_redirectafterlogin', 'enableplugin') || $userid <= 0 || isguestuser($userid)) {
@@ -67,12 +74,16 @@ final class observer {
             $CFG->defaulthomepage = $homeurl;
         }
 
+        if ($SCRIPT === '/admin/tool/mobile/autologin.php') {
+            return;
+        }
         $homes = ['/', '/my/', (new \moodle_url('/'))->out(false), (new \moodle_url('/my/'))->out(false)];
         if (!empty($SESSION->wantsurl) && !in_array($SESSION->wantsurl, $homes, true)) {
             return;
         }
         if ($loginurl = rules::get_login_url($userid)) {
-            $SESSION->wantsurl = (new \moodle_url($loginurl))->out(false);
+            $SESSION->wantsurl = (new \moodle_url(rules::landing_path($loginurl)))->out(false);
+            $SESSION->{rules::LANDING} = $SESSION->wantsurl;
         }
     }
 

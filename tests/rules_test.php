@@ -300,6 +300,8 @@ final class rules_test extends \advanced_testcase {
      * @return void
      */
     public function test_membership_events_purge_the_user(): void {
+        // The observers wait for the commit, and a test runs in a transaction unless it opts out.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
         $cohort = $this->getDataGenerator()->create_cohort();
@@ -318,6 +320,8 @@ final class rules_test extends \advanced_testcase {
      * @return void
      */
     public function test_system_role_events_purge_the_manager_flag(): void {
+        // The observers wait for the commit, and a test runs in a transaction unless it opts out.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
         $roleid = create_role('Second manager', 'secondmanager', '', 'manager');
@@ -337,6 +341,8 @@ final class rules_test extends \advanced_testcase {
      */
     public function test_cohort_deletion_removes_the_rule(): void {
         global $DB;
+        // The observers wait for the commit, and a test runs in a transaction unless it opts out.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
         $doomed = $this->cohort_with_rule($user, '/doomed', null);
@@ -472,5 +478,60 @@ final class rules_test extends \advanced_testcase {
     public function test_redirects_home_ignores_an_array_section_id(): void {
         $this->assertFalse(rules::redirects_home('/course/section.php?id[]=1'));
         $this->assertFalse(rules::redirects_home('/course/section.php?id=0'));
+    }
+
+    /**
+     * A page opened by another request before a change is committed does not leave the old rule cached.
+     *
+     * The read inside the transaction stands for that request: whatever it stores in the cache, it
+     * read before the commit. Core's web services change cohort members in one transaction like this.
+     *
+     * @return void
+     */
+    public function test_a_change_is_forgotten_after_its_commit(): void {
+        global $DB;
+        $this->preventResetByRollback();
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $cohort = $this->cohort_with_rule($user, '/member-login', null);
+        $stale = rules::get_for_user((int) $user->id);
+        $this->assertSame('/member-login', $stale['loginurl']);
+
+        $transaction = $DB->start_delegated_transaction();
+        cohort_remove_member($cohort->id, $user->id);
+        \cache::make('local_redirectafterlogin', rules::CACHE)->set((int) $user->id, $stale);
+        $transaction->allow_commit();
+
+        $this->assertNull(rules::get_for_user((int) $user->id)['loginurl']);
+    }
+
+    /**
+     * Every observer that forgets a cached rule runs after the commit; the login's runs at once.
+     *
+     * The members are read from db/events.php, by what each callback calls.
+     *
+     * @return void
+     */
+    public function test_every_observer_that_purges_waits_for_the_commit(): void {
+        $observers = [];
+        require(__DIR__ . '/../db/events.php');
+
+        $purging = 0;
+        foreach ($observers as $observer) {
+            $method = new \ReflectionMethod(...explode('::', ltrim($observer['callback'], '\\')));
+            $lines = array_slice(
+                file($method->getFileName()),
+                $method->getStartLine() - 1,
+                $method->getEndLine() - $method->getStartLine() + 1
+            );
+            $purges = preg_match('/rules::purge_|cohort_rules::delete/', implode('', $lines)) === 1;
+            if ($method->getName() === 'user_loggedin') {
+                $this->assertTrue($observer['internal'] ?? true, 'The login redirect is part of the login.');
+                continue;
+            }
+            $this->assertSame(!$purges, $observer['internal'] ?? true, $observer['eventname']);
+            $purging += (int) $purges;
+        }
+        $this->assertSame(8, $purging);
     }
 }

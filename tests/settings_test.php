@@ -64,4 +64,18 @@ final class settings_test extends \advanced_testcase {
         $this->assertNotContains('includeadmin', $names);
         $this->assertContains('includemanager', $names);
     }
+
+    /**
+     * A new site has no site-wide page after login: a default would take everybody off their home page.
+     *
+     * @return void
+     */
+    public function test_there_is_no_default_page_after_login(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $this->assertContains('redirecturl', $this->setting_names());
+        $setting = admin_get_root()->locate('local_redirectafterlogin')->settings->local_redirectafterloginredirecturl;
+        $this->assertSame('', $setting->get_defaultsetting());
+    }
 }

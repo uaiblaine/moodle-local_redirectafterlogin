@@ -123,4 +123,50 @@ final class cohort_rules_form_test extends \advanced_testcase {
         $this->assertSame([], $errors);
         $this->assertNotNull(rules::url_error('loginurl', 'javascript:alert(1)'));
     }
+
+    /**
+     * What the form showed first survives its being shown again, though the stored rule has changed by then.
+     *
+     * @return void
+     */
+    public function test_the_urls_first_shown_are_kept_when_the_form_is_shown_again(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $rule = (object) ['id' => 7, 'cohortid' => 1, 'loginurl' => null, 'homeurl' => '/newer', 'sortorder' => 0];
+        $form = function () use ($rule): cohort_rules_form {
+            return new cohort_rules_form('/local/redirectafterlogin/mapping.php', [
+                'rules' => [$rule],
+                'cohorts' => [1 => 'One'],
+            ]);
+        };
+
+        // The first time, the stored values.
+        $this->assertMatchesRegularExpression(
+            '~<input[^>]*name="shown_existing_homeurl_7"[^>]*value="/newer"~',
+            $form()->render()
+        );
+
+        // Posted back by a page opened before the change, with an error that shows the form again.
+        cohort_rules_form::mock_submit([
+            'existing_loginurl_7' => 'https://evil.example/x',
+            'existing_homeurl_7' => '/older',
+            'shown_existing_loginurl_7' => '',
+            'shown_existing_homeurl_7' => '/older',
+        ]);
+        $again = $form();
+        $this->assertNull($again->get_data(), 'Precondition: the form is refused.');
+        $this->assertMatchesRegularExpression(
+            '~<input[^>]*name="shown_existing_homeurl_7"[^>]*value="/older"~',
+            $again->render()
+        );
+
+        // And corrected: the write layer is told what was shown.
+        cohort_rules_form::mock_submit([
+            'existing_loginurl_7' => '/x',
+            'existing_homeurl_7' => '/older',
+            'shown_existing_loginurl_7' => '',
+            'shown_existing_homeurl_7' => '/older',
+        ]);
+        $this->assertSame(['', '/older'], cohort_rules_form::shown_urls($form()->get_data(), 7));
+    }
 }

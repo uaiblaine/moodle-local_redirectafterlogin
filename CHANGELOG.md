@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+The fixes of the second audit (RAL-1 to RAL-5), as 1.2.0+uai.4 (2026122401), with two upgrade steps.
+
+### Upgrade notes
+
+- `/my/` and `/my/courses.php` now work as a page after login. A cohort rule or a site-wide setting
+  that holds one of them had no effect until now, and starts to send people there.
+- The site-wide page after login is empty by default. A stored `/my/`, the old default, had no effect
+  and is emptied by the upgrade, so nobody's landing page changes; set it again to send everybody to
+  the Dashboard.
+- `local_redirectafterlogin_map` gains the column `sectionid`, filled with the section that has the
+  stored number today. A mapping that had already drifted to another section keeps that one: check it in
+  the course's "Linked course sections".
+
 ### Changed
 
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
@@ -10,6 +23,21 @@
 
 ### Fixed
 
+- RAL-1: `/my/` and `/my/courses.php`, the example both help texts give, were replaced by the user's
+  home page after login.
+- RAL-2: the page after login was skipped after an OAuth 2 login that began on the front page or the
+  Dashboard, and stayed in the session, where a later self-enrolment ended on it. The first page after
+  the login now passes the user on. A page opened from the Moodle App is no longer given a destination
+  that nothing reads.
+- RAL-3: a cohort or role change made through a web service cleared the cached rule before the change
+  was committed, so another request could store the old rule again until the next login. The caches are
+  cleared after the commit, and an entry lives an hour at most.
+- RAL-4: saving the cohort rules, or a course's linked sections, wrote back everything the page had
+  shown, undoing a change somebody else had made meanwhile. What the user did not change is left alone,
+  and a clash is reported and not saved.
+- RAL-5: a linked course opened at a section number, so reordering it sent visitors to another section.
+  The section chosen is now stored by id. When it is deleted, visitors see the course page and the
+  form says so.
 - Two follow-ups of the third review, with no security effect: the loop check of
   `/course/section.php` ignores an `id` sent as an array, as `course/view.php`'s already did; and
   `section_redirect::can_switch()` does not query `{subcourse}` when mod_subcourse is not

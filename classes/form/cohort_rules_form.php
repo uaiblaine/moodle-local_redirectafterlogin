@@ -72,6 +72,10 @@ class cohort_rules_form extends \moodleform {
                     $mform->setType($name, PARAM_RAW_TRIMMED);
                     $mform->setDefault($name, $rule->$field);
                     $mform->addHelpButton($name, $field, 'local_redirectafterlogin');
+                    // What the form showed first: kept as posted when the form is shown again, never
+                    // read from the database a second time.
+                    $mform->addElement('hidden', 'shown_' . $name, $rule->$field);
+                    $mform->setType('shown_' . $name, PARAM_RAW_TRIMMED);
                 }
             }
         }
@@ -129,6 +133,20 @@ class cohort_rules_form extends \moodleform {
      */
     public static function field_name(string $field, int $ruleid): string {
         return "existing_{$field}_{$ruleid}";
+    }
+
+    /**
+     * The two URLs the form showed for an existing rule, for {@see \local_redirectafterlogin\local\cohort_rules::update()}.
+     *
+     * @param \stdClass $data The submitted data.
+     * @param int $ruleid
+     * @return array The login URL and the home URL.
+     */
+    public static function shown_urls(\stdClass $data, int $ruleid): array {
+        return array_map(
+            fn(string $field): string => (string) ($data->{'shown_' . self::field_name($field, $ruleid)} ?? ''),
+            ['loginurl', 'homeurl']
+        );
     }
 
     /**

@@ -47,7 +47,7 @@ if ($hassiteconfig || has_capability($managecap, context_system::instance())) {
             'local_redirectafterlogin/redirecturl',
             new lang_string('redirecturl', 'local_redirectafterlogin'),
             new lang_string('redirecturl_desc', 'local_redirectafterlogin'),
-            '/my/',
+            '',
             PARAM_RAW_TRIMMED
         ));
         // Only an administrator decides whether administrators are redirected: the page is open to

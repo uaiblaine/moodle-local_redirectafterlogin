@@ -328,4 +328,36 @@ final class cohort_rules_test extends \advanced_testcase {
         $this->assertSame(0, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulehid]));
         $this->assertSame(1, (int) $DB->get_field(rules::TABLE, 'sortorder', ['id' => $rulevis]));
     }
+
+    /**
+     * A page that still shows an older rule changes only what its user changed, and never overwrites another's change.
+     *
+     * @return void
+     */
+    public function test_update_does_not_undo_a_change_made_meanwhile(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $cohort = $this->getDataGenerator()->create_cohort();
+        $id = cohort_rules::add((int) $cohort->id, null, '/old');
+        $home = fn(): ?string => $DB->get_field(rules::TABLE, 'homeurl', ['id' => $id]);
+        // What the form of a page opened now posts for a rule nobody touched on it.
+        $shown = ['', '/old'];
+
+        // Somebody else saves meanwhile.
+        $this->assertTrue(cohort_rules::update($id, null, '/new', $shown), 'control: nothing in the way');
+        $this->assertSame('/new', $home());
+
+        $this->assertTrue(cohort_rules::update($id, '', '/old', $shown), 'Left as shown: nothing to report.');
+        $this->assertSame('/new', $home());
+
+        $this->assertFalse(cohort_rules::update($id, '', '/mine', $shown), 'Changed on both sides: refused.');
+        $this->assertSame('/new', $home());
+        $this->assertCount(2, $this->log_rows((int) $cohort->id), 'Nothing is logged for a rule left alone.');
+
+        $this->assertTrue(cohort_rules::update($id, '', $CFG->wwwroot . '/new', $shown), 'Both made the same change.');
+
+        // Control: a page opened after the other's change.
+        $this->assertTrue(cohort_rules::update($id, '', '/mine', ['', '/new']));
+        $this->assertSame('/mine', $home());
+    }
 }

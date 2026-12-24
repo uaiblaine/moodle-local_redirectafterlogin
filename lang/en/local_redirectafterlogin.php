@@ -36,6 +36,7 @@ $string['applytoall_label_help'] = 'Saves the settings and sends visitors of eve
 $string['cachedef_cohortrules'] = 'Login destination and home page that apply to each user';
 $string['cannotmapcourse'] = 'Only people who can edit this course may change where it opens.';
 $string['cannotswitch'] = 'Only people who can edit every linked course mapped here may turn this on or off.';
+$string['changedmeanwhile'] = 'Not saved, because somebody else changed them while this page was open: {$a}. Your other changes were saved. Check the values shown now, and change them again if you still need to.';
 $string['cohortredirectmappings'] = 'Cohort rules';
 $string['coursesectionrules'] = 'Linked course sections';
 $string['deleterule_confirm'] = 'Delete the rule of the cohort "{$a}"? Its members will follow the site-wide setting from their next login.';
@@ -47,6 +48,7 @@ $string['enablesectionredirect_help'] = 'Sends people who open a course linked b
 
 * People who can edit the linked course, and administrators and managers the site settings exempt, still see the course page.
 * A link to a specific section of the linked course is followed as it is.
+* The section stays the chosen one when the linked course is reordered. If it is deleted, visitors see the course page until you choose another.
 
 **Example:** a learning path course links three courses; enable this and choose "Section 1" for each, so learners land on the first lesson.
 
@@ -91,4 +93,5 @@ $string['rulepriority'] = 'Rule priority';
 $string['rulepriority_desc'] = 'For a user in several of these cohorts, each value comes from the first rule in this list that sets it, so one cohort can supply the login destination and another the home page.';
 $string['sectionnumber'] = 'Section {$a}';
 $string['sectionoption'] = '{$a->name} (section {$a->number})';
+$string['sectionunavailable'] = 'The section chosen before is not available';
 $string['subcoursemissing'] = 'The Subcourse activity (mod_subcourse) is not installed, so no course links another.';

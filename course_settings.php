@@ -53,13 +53,14 @@ $PAGE->set_title(get_string('coursesectionrules', 'local_redirectafterlogin'));
 $PAGE->set_heading(format_string($course->fullname, true, ['context' => $context]));
 
 $switch = $DB->get_record(section_redirect::COURSETABLE, ['courseid' => $course->id]);
-$mappings = $DB->get_records_menu(section_redirect::MAPTABLE, ['courseid' => $course->id], '', 'subcourseid, sectionnum');
+$mappings = $DB->get_records_menu(section_redirect::MAPTABLE, ['courseid' => $course->id], '', 'subcourseid, sectionid');
 
 // Section names of a linked course are offered only to people who may map it, and its name only
 // to people who may see the course in a listing.
 $linked = [];
 foreach (section_redirect::linked_courses($course->id) as $linkedcourse) {
     $linkedcontext = context_course::instance($linkedcourse->id);
+    $canmap = section_redirect::can_map($course->id, $linkedcourse->id);
     $linked[] = (object) [
         'id' => (int) $linkedcourse->id,
         // The course-info check ignores a hidden category; core_course_category::get() answers null there.
@@ -67,23 +68,34 @@ foreach (section_redirect::linked_courses($course->id) as $linkedcourse) {
                 && core_course_category::get($linkedcourse->category, IGNORE_MISSING) !== null
             ? format_string($linkedcourse->fullname, true, ['context' => $linkedcontext])
             : get_string('hiddencourse', 'local_redirectafterlogin', (int) $linkedcourse->id),
-        'sections' => section_redirect::can_map($course->id, $linkedcourse->id)
-            ? section_redirect::section_options($linkedcourse->id) : [],
-        'sectionnum' => $mappings[$linkedcourse->id] ?? null,
+        'sections' => $canmap ? section_redirect::section_options($linkedcourse->id) : [],
+        'numbers' => $canmap ? section_redirect::section_numbers($linkedcourse->id) : [],
+        'sectionid' => $mappings[$linkedcourse->id] ?? null,
     ];
 }
 
 $mform = new section_redirect_form($pageurl, [
     'courseid' => $course->id,
     'linked' => $linked,
+    'enabled' => $switch ? (int) $switch->enabled : 0,
     'canswitch' => section_redirect::can_switch($course->id),
 ]);
-$mform->set_data(['enabled' => $switch ? (int) $switch->enabled : 0]);
 
 if ($mform->is_cancelled()) {
     redirect(course_get_url($course));
 } else if ($data = $mform->get_data()) {
-    section_redirect::save($course->id, !empty($data->enabled), $mform->chosen_sections($data));
+    $conflicts = section_redirect::save(
+        $course->id,
+        !empty($data->enabled),
+        $mform->chosen_sections($data),
+        $mform->shown_sections($data),
+        !empty($data->shown_enabled)
+    );
+    if ($conflicts) {
+        $names = implode(', ', array_intersect_key(array_column($linked, 'name', 'id'), array_flip($conflicts)));
+        $message = get_string('changedmeanwhile', 'local_redirectafterlogin', $names);
+        redirect($pageurl, $message, null, \core\output\notification::NOTIFY_WARNING);
+    }
     redirect($pageurl, get_string('changessaved'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
