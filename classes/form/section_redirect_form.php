@@ -25,6 +25,8 @@
 
 namespace local_redirectafterlogin\form;
 
+use local_redirectafterlogin\local\section_redirect;
+
 defined('MOODLE_INTERNAL') || die();
 
 require_once($CFG->libdir . '/formslib.php');
@@ -44,6 +46,9 @@ require_once($CFG->libdir . '/formslib.php');
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class section_redirect_form extends \moodleform {
+    /** @var int What {@see self::save()} answers for the switch, among the ids of linked courses. */
+    const THESWITCH = 0;
+
     /**
      * Define the form.
      *
@@ -163,5 +168,48 @@ class section_redirect_form extends \moodleform {
             }
         }
         return $shown;
+    }
+
+    /**
+     * Save the submitted form.
+     *
+     * @param \stdClass $data The submitted data.
+     * @return array Ids of the linked courses whose choice was not saved, as posted, and
+     *     self::THESWITCH when the switch was not.
+     */
+    public function save(\stdClass $data): array {
+        global $DB;
+
+        $courseid = (int) $this->_customdata['courseid'];
+        $chosen = $this->chosen_sections($data);
+        $unsaved = section_redirect::save(
+            $courseid,
+            !empty($data->enabled),
+            $chosen,
+            $this->shown_sections($data),
+            !empty($data->shown_enabled)
+        );
+
+        // The form is built from the courses, sections and rights of now, so the submitted data holds
+        // no choice that is gone since the page was opened: those are read from the post itself.
+        $post = $this->_form->getSubmitValues();
+        $posted = fn(string $name): int => is_scalar($post[$name] ?? null) ? (int) $post[$name] : 0;
+        foreach (array_keys(empty($data->applyall) ? $post : []) as $name) {
+            if (!preg_match('~^shown_section_(\d+)$~D', (string) $name, $match) || isset($chosen[(int) $match[1]])) {
+                continue;
+            }
+            $sectionid = $posted('section_' . $match[1]);
+            if ($sectionid && $sectionid !== $posted($name)) {
+                $unsaved[] = (int) $match[1];
+            }
+        }
+
+        $enabled = $posted('enabled');
+        if (isset($post['enabled']) && $enabled !== $posted('shown_enabled')) {
+            if ($enabled !== (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $courseid])) {
+                $unsaved[] = self::THESWITCH;
+            }
+        }
+        return $unsaved;
     }
 }

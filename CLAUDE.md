@@ -121,6 +121,8 @@ mapping.php, course_settings.php   thin entry scripts
   runs a test inside a transaction, so a test of one calls `preventResetByRollback()` first.
 - The two forms post back everything they showed, so each carries what it showed in hidden `shown_*`
   fields; the write layer leaves alone what the user did not change and reports what somebody else did.
+  A form is built from what exists now, so `get_data()` silently lacks a choice that is gone since the
+  page was opened: each form's `save()` finds those in the post itself and answers them as not saved.
 - The `cohortrules` cache holds the URLs AND the manager flag per user; anything that changes
   cohort membership, system role assignments or role definitions must purge it. Core deletes
   memberships without events on cohort deletion, user deletion and privacy deletion.

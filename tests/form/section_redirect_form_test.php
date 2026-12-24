@@ -25,6 +25,7 @@
 
 namespace local_redirectafterlogin\form;
 
+use local_redirectafterlogin\local\section_redirect;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 /**
@@ -124,5 +125,122 @@ final class section_redirect_form_test extends \advanced_testcase {
         $data = $form->get_data();
         $this->assertSame([10 => 102, 20 => 202, 30 => 302], $form->chosen_sections($data));
         $this->assertSame([], $form->shown_sections($data), 'A decision about every course, whatever it had.');
+    }
+
+    /**
+     * The form over a parent course as course_settings.php builds it for the current user.
+     *
+     * @param int $parentid
+     * @return section_redirect_form
+     */
+    private function live_form(int $parentid): section_redirect_form {
+        $linked = [];
+        foreach (section_redirect::linked_courses($parentid) as $course) {
+            $canmap = section_redirect::can_map($parentid, (int) $course->id);
+            $linked[] = (object) [
+                'id' => (int) $course->id,
+                'name' => 'Course ' . $course->id,
+                'sections' => $canmap ? section_redirect::section_options((int) $course->id) : [],
+                'numbers' => $canmap ? section_redirect::section_numbers((int) $course->id) : [],
+                'sectionid' => null,
+            ];
+        }
+        return new section_redirect_form('/local/redirectafterlogin/course_settings.php', [
+            'courseid' => $parentid,
+            'linked' => $linked,
+            'enabled' => 0,
+            'canswitch' => section_redirect::can_switch($parentid),
+        ]);
+    }
+
+    /**
+     * Post a page and save it as course_settings.php does.
+     *
+     * @param int $parentid
+     * @param array $post
+     * @return array What {@see section_redirect_form::save()} answers.
+     */
+    private function post_and_save(int $parentid, array $post): array {
+        section_redirect_form::mock_submit($post + ['id' => $parentid]);
+        $form = $this->live_form($parentid);
+        $data = $form->get_data();
+        $this->assertNotNull($data, 'Precondition: the form is accepted.');
+        return $form->save($data);
+    }
+
+    /**
+     * A choice whose section or activity is gone since the page was opened is reported; the others are saved.
+     *
+     * @return void
+     */
+    public function test_a_choice_that_cannot_be_stored_is_reported(): void {
+        global $DB;
+        if (!section_redirect::subcourse_installed()) {
+            $this->markTestSkipped('mod_subcourse is not installed.');
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $parent = (int) $generator->create_course()->id;
+        $post = ['enabled' => 0, 'shown_enabled' => 0];
+        $ids = [];
+        foreach (['kept', 'shortened', 'unlinked', 'untouched'] as $key) {
+            $course = $generator->create_course(['format' => 'topics', 'numsections' => 3]);
+            $ids[$key] = (int) $course->id;
+            if ($key === 'kept' || $key === 'shortened') {
+                $generator->create_module('subcourse', ['course' => $parent, 'refcourse' => $course->id]);
+            }
+            $section = (int) get_fast_modinfo($course->id)->get_section_info(3)->id;
+            $post['section_' . $course->id] = $section;
+            $post['shown_section_' . $course->id] = $key === 'untouched' ? $section : 0;
+            if ($key === 'shortened') {
+                course_delete_section($course, 3);
+            }
+        }
+
+        $this->assertSame([$ids['shortened'], $ids['unlinked']], $this->post_and_save($parent, $post));
+        $this->assertEquals(
+            [$ids['kept'] => $post['section_' . $ids['kept']]],
+            $DB->get_records_menu(section_redirect::MAPTABLE, ['courseid' => $parent], '', 'subcourseid, sectionid'),
+            'Control: the choice that can be stored is.'
+        );
+
+        // The "Apply to all" button sets the single choices aside.
+        $this->assertSame([], $this->post_and_save($parent, $post + ['applyallsection' => 1, 'applyall' => 'Apply']));
+    }
+
+    /**
+     * A switch the user may not change any more is reported when they changed it.
+     *
+     * @return void
+     */
+    public function test_a_switch_that_was_not_changed_is_reported(): void {
+        global $DB;
+        if (!section_redirect::subcourse_installed()) {
+            $this->markTestSkipped('mod_subcourse is not installed.');
+        }
+        $this->resetAfterTest();
+        $generator = $this->getDataGenerator();
+        $parent = $generator->create_course();
+        $linked = $generator->create_course(['format' => 'topics', 'numsections' => 1]);
+        $generator->create_module('subcourse', ['course' => $parent->id, 'refcourse' => $linked->id]);
+        $this->setUser($generator->create_and_enrol($parent, 'editingteacher'));
+        $enabled = fn() => (int) $DB->get_field(section_redirect::COURSETABLE, 'enabled', ['courseid' => $parent->id]);
+
+        $this->assertSame([], $this->post_and_save((int) $parent->id, ['enabled' => 1, 'shown_enabled' => 0]));
+        $this->assertSame(1, $enabled(), 'Control: the switch is theirs until a course they cannot edit is mapped.');
+
+        $DB->insert_record(section_redirect::MAPTABLE, (object) [
+            'courseid' => $parent->id, 'subcourseid' => $linked->id, 'sectionnum' => 1,
+            'sectionid' => get_fast_modinfo($linked->id)->get_section_info(1)->id,
+        ]);
+        $this->assertSame(
+            [section_redirect_form::THESWITCH],
+            $this->post_and_save((int) $parent->id, ['enabled' => 0, 'shown_enabled' => 1])
+        );
+        $this->assertSame(1, $enabled());
+        $this->assertSame([], $this->post_and_save((int) $parent->id, ['enabled' => 1, 'shown_enabled' => 1]));
+        // A page that opened with the switch frozen posts no value for it.
+        $this->assertSame([], $this->post_and_save((int) $parent->id, ['shown_enabled' => 1]));
     }
 }

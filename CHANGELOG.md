@@ -34,7 +34,9 @@ The fixes of the second audit (RAL-1 to RAL-5), as 1.2.0+uai.4 (2026122401), wit
   cleared after the commit, and an entry lives an hour at most.
 - RAL-4: saving the cohort rules, or a course's linked sections, wrote back everything the page had
   shown, undoing a change somebody else had made meanwhile. What the user did not change is left alone,
-  and a clash is reported and not saved.
+  and a clash is reported and not saved. So is what can no longer be saved at all, which used to be
+  dropped under "Changes saved": a new rule for a cohort that got one or was deleted, an edit of a
+  deleted rule, a section or a linked course that is gone, and a switch the user may not change any more.
 - RAL-5: a linked course opened at a section number, so reordering it sent visitors to another section.
   The section chosen is now stored by id. When it is deleted, visitors see the course page and the
   form says so.

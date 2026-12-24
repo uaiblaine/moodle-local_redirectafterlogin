@@ -64,7 +64,9 @@ address on this site. Off-site addresses are refused when typed and ignored when
 database: Moodle's login page itself discards an off-site destination.
 
 When two people change the rules at the same time, the page keeps the first change of a rule and says
-which rules it did not save.
+which rules it did not save. That includes a new rule for a cohort that got one, or was deleted, while
+the page was open, and an edit of a rule somebody deleted. "Linked course sections" does the same for a
+section, a linked course or a switch that can no longer be saved.
 
 Changes to the cohort rules are recorded in Site administration > Reports > Config changes, under
 the name `cohortrule_<cohort id>`.
